@@ -55,14 +55,34 @@ h3 {
   background: #575757;
 }
 
+.chat-image-button {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  cursor: zoom-in;
+}
+
+.chat-image-button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
 .chat-image {
   display: block;
   max-width: min(400px, 100%);
   max-height: 400px;
   width: auto;
   height: auto;
-  margin-top: 4px;
   border-radius: 8px;
+  transition: filter 0.15s ease;
+}
+
+.chat-image-button:hover .chat-image {
+  filter: brightness(0.9);
 }
 
 .is-writing {
@@ -185,11 +205,96 @@ h3 {
   gap: 8px;
 }
 
+.attachment-preview-image-button {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
+.attachment-preview-image-button:focus-visible {
+  outline: 3px solid rgba(66, 103, 178, 0.5);
+  outline-offset: 2px;
+}
+
 .attachment-preview img {
   max-height: 70px;
   max-width: 120px;
   border-radius: 6px;
   border: 1px solid #4267b2;
+  display: block;
+}
+
+/* Full-screen photo lightbox */
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(8, 12, 20, 0.88);
+  backdrop-filter: blur(3px);
+  animation: lightbox-fade-in 0.15s ease-out;
+}
+
+.image-lightbox-image {
+  display: block;
+  max-width: 94vw;
+  max-height: 90vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  background: #10141c;
+}
+
+.image-lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  z-index: 1001;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.image-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.image-lightbox-close:active {
+  transform: scale(0.94);
+}
+
+.image-lightbox-close:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+@keyframes lightbox-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .open-chat {

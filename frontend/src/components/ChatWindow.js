@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { API_MESSAGES_HISTORY } from "../services/constants";
 import Message from "./Message";
+import ImageLightbox from "./ImageLightbox";
 import "../styles/chat.css";
 import sendIconButton from "../assets/sendIcon.png";
 import useCurrentlyWriting from "../hooks/useCurrentlyWriting";
@@ -34,6 +35,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [attachment, setAttachment] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const messageInput = useRef(null);
   const conversation = useRef(null);
   const fileInput = useRef(null);
@@ -43,6 +45,8 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     user,
     friend_recipient.id
   );
+
+  const closeAttachmentPreview = useCallback(() => setPreviewOpen(false), []);
 
   useEffect(() => {
     messageInput.current?.focus();
@@ -190,6 +194,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     socket.emit("send_message", payload);
     setMsgContent("");
     setAttachment(null);
+    setPreviewOpen(false);
     setError(null);
     if (fileInput.current) fileInput.current.value = "";
   }, [attachment, friend_recipient, msgContent, socket]);
@@ -226,6 +231,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     const reader = new FileReader();
     reader.onload = () => {
       setAttachment({ name: file.name, dataUrl: reader.result });
+      setPreviewOpen(false);
       setError(null);
     };
     reader.onerror = () => setError("Could not read the selected image.");
@@ -234,6 +240,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
 
   const removeAttachment = () => {
     setAttachment(null);
+    setPreviewOpen(false);
     if (fileInput.current) fileInput.current.value = "";
   };
 
@@ -284,9 +291,23 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
         )}
         <div className="chat-input-container">
           <form onSubmit={onSubmit}>
+            {attachment && previewOpen && (
+              <ImageLightbox
+                src={attachment.dataUrl}
+                alt="Attachment preview enlarged"
+                onClose={closeAttachmentPreview}
+              />
+            )}
             {attachment && (
               <div className="attachment-preview">
-                <img src={attachment.dataUrl} alt="Attachment preview" />
+                <button
+                  type="button"
+                  className="attachment-preview-image-button"
+                  onClick={() => setPreviewOpen(true)}
+                  aria-label="View attachment full size"
+                >
+                  <img src={attachment.dataUrl} alt="Attachment preview" />
+                </button>
                 <button
                   type="button"
                   className="btn btn-danger btn-sm"

@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import MessageStatus from "./MessageStatus";
+import ImageLightbox from "./ImageLightbox";
 import { resolveMediaUrl } from "../services/utils";
 
 export default function Message({
@@ -12,6 +13,9 @@ export default function Message({
   const { id: message_id, sender_id, content, image_url, status, created_at } =
     message;
   const meSender = userId === sender_id;
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const closeLightbox = useCallback(() => setLightboxOpen(false), []);
+  const imageSrc = resolveMediaUrl(image_url);
 
   // Recipient acknowledges receipt of the newest incoming message.
   useEffect(() => {
@@ -51,22 +55,36 @@ export default function Message({
   ]);
 
   return (
-    <div>
+    <div data-message-id={message_id}>
       <div
         className={meSender ? "me-sender-container" : "me-receiver-container"}
       >
         {meSender && <MessageStatus status={status} />}
         <div className={meSender ? "me-sender" : "me-receiver"}>
           {content}
-          {image_url && (
-            <img
-              src={resolveMediaUrl(image_url)}
-              alt="Shared attachment"
-              className="chat-image"
-            />
+          {imageSrc && (
+            <button
+              type="button"
+              className="chat-image-button"
+              onClick={() => setLightboxOpen(true)}
+              aria-label="View photo full size"
+            >
+              <img
+                src={imageSrc}
+                alt="Shared attachment"
+                className="chat-image"
+              />
+            </button>
           )}
         </div>
       </div>
+      {lightboxOpen && imageSrc && (
+        <ImageLightbox
+          src={imageSrc}
+          alt="Shared attachment enlarged"
+          onClose={closeLightbox}
+        />
+      )}
     </div>
   );
 }
