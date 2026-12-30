@@ -21,6 +21,7 @@ services:
       target: dev
     environment:
       REACT_APP_BACKEND_URI: "${REACT_APP_BACKEND_URI:-http://localhost:5000}"
+      REACT_APP_SEARCH_DEBOUNCE_MS: "${REACT_APP_SEARCH_DEBOUNCE_MS:-1000}"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     volumes:

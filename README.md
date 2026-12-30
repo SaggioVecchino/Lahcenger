@@ -90,6 +90,7 @@ The backend automatically loads the project-root `.env` on startup (existing env
 |---|---|
 | `SECRET_KEY` | 🔒 **Required.** JWT signing key and upload-URL signing key (min 16 chars) |
 | `REACT_APP_BACKEND_URI` | Where the frontend finds the backend (e.g. `http://localhost:5000`). Read at runtime by the dev container; baked into the production build |
+| `REACT_APP_SEARCH_DEBOUNCE_MS` | Delay in ms before the friend search runs after typing stops (default `1000`; Enter searches immediately). Read at runtime by the dev container; baked into the production build |
 | `FRONTEND_PORT` | Host port for the frontend (compose, default `3000`) |
 | `BACKEND_PORT` | Host port for the Flask API (compose, default `5000`) |
 | `CORS_ORIGINS` | Comma-separated origins allowed to call the backend (default `http://localhost:3000,http://127.0.0.1:3000`) |
@@ -110,7 +111,7 @@ Compose builds a gunicorn image for the backend (with `/health` healthcheck) and
 
 - Rebuild after changing `frontend/package.json` / `package-lock.json` or backend files: `docker compose up -d --build`
 - Follow frontend/CRA output: `docker compose logs -f frontend`
-- Use the project-root `.env` for `REACT_APP_BACKEND_URI` and `CORS_ORIGINS` (the frontend container reads them from Compose environment).
+- Use the project-root `.env` for `REACT_APP_BACKEND_URI`, `REACT_APP_SEARCH_DEBOUNCE_MS` and `CORS_ORIGINS` (the frontend container reads them from Compose environment).
 
 **Production build** (gunicorn + nginx serving the static React bundle):
 
@@ -139,7 +140,8 @@ python app.py                 # 👉 http://localhost:5000 (dev server, reads ..
 cd frontend
 npm install
 # Optional: create frontend/.env with REACT_APP_BACKEND_URI=http://localhost:5000
-# (defaults to http://localhost:5000 if unset). Restart `npm start` after editing it.
+# and REACT_APP_SEARCH_DEBOUNCE_MS=1000 (both have defaults if unset).
+# Restart `npm start` after editing it.
 npm start                     # 👉 http://localhost:3000
 ```
 

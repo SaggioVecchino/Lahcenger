@@ -1,8 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import useClickOutside from "../hooks/useClickOutside";
 import { ResultPersonSearch } from "./ResultPersonSearch";
-import { API_USERS_SEARCH } from "../services/constants";
+import { API_USERS_SEARCH, SEARCH_DEBOUNCE_MS } from "../services/constants";
 
 export default function FriendSearch({
   alreadyRequested,
@@ -19,6 +19,15 @@ export default function FriendSearch({
   const [results, setResults] = useState(null);
   const [error, setError] = useState(null);
   const [keepFocus, setKeepFocus] = useState(false);
+  const requestIdRef = useRef(0);
+  const debounceTimerRef = useRef(null);
+
+  const clearDebounceTimer = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+  }, []);
 
   const clearSearchResults = useCallback(() => {
     setResults(null);
@@ -29,23 +38,59 @@ export default function FriendSearch({
 
   const containerRef = useClickOutside(clearSearchResults, keepFocus);
 
-  const searchForFriend = async (rawQuery) => {
-    const q = rawQuery.trim();
-    if (!q || loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch(
-        `${API_USERS_SEARCH}${new URLSearchParams({ q }).toString()}`
-      );
-      setResults(Array.isArray(res) ? res : []);
-    } catch (err) {
-      setError(err.message || "Search failed");
+  const searchForFriend = useCallback(
+    async (rawQuery) => {
+      const q = rawQuery.trim();
+      if (!q) return;
+      const requestId = ++requestIdRef.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await apiFetch(
+          `${API_USERS_SEARCH}${new URLSearchParams({ q }).toString()}`
+        );
+        if (requestId !== requestIdRef.current) return;
+        setResults(Array.isArray(res) ? res : []);
+      } catch (err) {
+        if (requestId !== requestIdRef.current) return;
+        setError(err.message || "Search failed");
+        setResults(null);
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
+      }
+    },
+    [apiFetch]
+  );
+
+  // Search automatically once the user pauses typing. Query changes also
+  // invalidate any in-flight request so stale results never overwrite newer
+  // input. Pressing Enter still triggers an immediate search.
+  useEffect(() => {
+    clearDebounceTimer();
+    requestIdRef.current += 1;
+    setLoading(false);
+
+    const q = query.trim();
+    if (!q) {
       setResults(null);
-    } finally {
-      setLoading(false);
+      setError(null);
+      return undefined;
     }
-  };
+
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      searchForFriend(query);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return clearDebounceTimer;
+  }, [query, searchForFriend, clearDebounceTimer]);
+
+  useEffect(
+    () => () => {
+      requestIdRef.current += 1;
+    },
+    []
+  );
 
   const helperRender = (other_user) => {
     if (alreadyFriends.some((friend) => friend.id === other_user.id)) {
@@ -87,6 +132,7 @@ export default function FriendSearch({
         className="form-search"
         onSubmit={async (e) => {
           e.preventDefault();
+          clearDebounceTimer();
           await searchForFriend(query);
         }}
       >

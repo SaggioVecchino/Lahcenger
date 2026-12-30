@@ -5,6 +5,19 @@ export const BACKEND_URI = (
   rawBackendUri?.trim() || fallbackBackendUri
 ).replace(/\/$/, "");
 
+const DEFAULT_SEARCH_DEBOUNCE_MS = 1000;
+const parsedSearchDebounceMs = Number.parseInt(
+  process.env?.REACT_APP_SEARCH_DEBOUNCE_MS,
+  10
+);
+
+// Delay before searching as the user types. Set REACT_APP_SEARCH_DEBOUNCE_MS
+// to a non-negative number of milliseconds; invalid values fall back to 1s.
+export const SEARCH_DEBOUNCE_MS =
+  Number.isFinite(parsedSearchDebounceMs) && parsedSearchDebounceMs >= 0
+    ? parsedSearchDebounceMs
+    : DEFAULT_SEARCH_DEBOUNCE_MS;
+
 export const LOCAL_STORAGE_NAME = "user_infos";
 export const ACCEPT_REQUEST = "accept";
 export const REJECT_REQUEST = "reject";
