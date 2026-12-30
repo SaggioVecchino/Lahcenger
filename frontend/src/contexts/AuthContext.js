@@ -144,7 +144,8 @@ export const AuthProvider = ({ children }) => {
       let res;
       try {
         res = await fetch(url, { ...opts, headers });
-      } catch {
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
         throw new Error(
           "Network error. Please check your connection and try again."
         );

@@ -21,6 +21,8 @@ const renderSearch = () =>
     />
   );
 
+const searchedQuery = (callIndex) => mockApiFetch.mock.calls[callIndex][0];
+
 beforeEach(() => {
   jest.useFakeTimers();
   mockApiFetch.mockReset();
@@ -48,7 +50,8 @@ test("searches automatically after the debounce delay", async () => {
   });
 
   expect(mockApiFetch).toHaveBeenCalledTimes(1);
-  expect(mockApiFetch).toHaveBeenCalledWith(`${API_USERS_SEARCH}q=bo`);
+  expect(searchedQuery(0)).toBe(`${API_USERS_SEARCH}q=bo`);
+  expect(mockApiFetch.mock.calls[0][1].signal).toBeDefined();
   expect(screen.getByText("bobby")).toBeInTheDocument();
 });
 
@@ -74,7 +77,7 @@ test("restarts the debounce timer when the user keeps typing", async () => {
   });
 
   expect(mockApiFetch).toHaveBeenCalledTimes(1);
-  expect(mockApiFetch).toHaveBeenCalledWith(`${API_USERS_SEARCH}q=bo`);
+  expect(searchedQuery(0)).toBe(`${API_USERS_SEARCH}q=bo`);
 });
 
 test("Enter searches immediately and cancels the pending debounce", async () => {
@@ -88,10 +91,64 @@ test("Enter searches immediately and cancels the pending debounce", async () => 
   });
 
   expect(mockApiFetch).toHaveBeenCalledTimes(1);
-  expect(mockApiFetch).toHaveBeenCalledWith(`${API_USERS_SEARCH}q=bo`);
+  expect(searchedQuery(0)).toBe(`${API_USERS_SEARCH}q=bo`);
 
   await act(async () => {
     jest.advanceTimersByTime(SEARCH_DEBOUNCE_MS * 2);
   });
   expect(mockApiFetch).toHaveBeenCalledTimes(1);
+});
+
+test("the 0.8s/1.2s typing scenario triggers two searches", async () => {
+  mockApiFetch.mockResolvedValue([]);
+  renderSearch();
+  const input = screen.getByLabelText("Search users by username");
+
+  fireEvent.change(input, { target: { value: "abcd" } });
+  act(() => {
+    jest.advanceTimersByTime(800);
+  });
+  expect(mockApiFetch).not.toHaveBeenCalled();
+
+  fireEvent.change(input, { target: { value: "abcde" } });
+  await act(async () => {
+    jest.advanceTimersByTime(1200);
+  });
+  expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  expect(searchedQuery(0)).toBe(`${API_USERS_SEARCH}q=abcde`);
+
+  fireEvent.change(input, { target: { value: "abcdef" } });
+  await act(async () => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(mockApiFetch).toHaveBeenCalledTimes(2);
+  expect(searchedQuery(1)).toBe(`${API_USERS_SEARCH}q=abcdef`);
+});
+
+test("aborts an in-flight search when the query changes", async () => {
+  let capturedSignal;
+  mockApiFetch.mockImplementation((url, { signal }) => {
+    capturedSignal = signal;
+    return new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => {
+        const error = new Error("Aborted");
+        error.name = "AbortError";
+        reject(error);
+      });
+    });
+  });
+  renderSearch();
+  const input = screen.getByLabelText("Search users by username");
+
+  fireEvent.change(input, { target: { value: "abc" } });
+  await act(async () => {
+    jest.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+  });
+  expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  expect(capturedSignal.aborted).toBe(false);
+
+  await act(async () => {
+    fireEvent.change(input, { target: { value: "abcd" } });
+  });
+  expect(capturedSignal.aborted).toBe(true);
 });

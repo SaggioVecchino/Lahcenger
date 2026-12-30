@@ -21,6 +21,7 @@ export default function FriendSearch({
   const [keepFocus, setKeepFocus] = useState(false);
   const requestIdRef = useRef(0);
   const debounceTimerRef = useRef(null);
+  const abortControllerRef = useRef(null);
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -29,12 +30,20 @@ export default function FriendSearch({
     }
   }, []);
 
+  const abortInFlight = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  }, []);
+
   const clearSearchResults = useCallback(() => {
+    abortInFlight();
     setResults(null);
     setQuery("");
     setError(null);
     setKeepFocus(false);
-  }, []);
+  }, [abortInFlight]);
 
   const containerRef = useClickOutside(clearSearchResults, keepFocus);
 
@@ -42,31 +51,40 @@ export default function FriendSearch({
     async (rawQuery) => {
       const q = rawQuery.trim();
       if (!q) return;
+      abortInFlight();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
       try {
         const res = await apiFetch(
-          `${API_USERS_SEARCH}${new URLSearchParams({ q }).toString()}`
+          `${API_USERS_SEARCH}${new URLSearchParams({ q }).toString()}`,
+          { signal: controller.signal }
         );
         if (requestId !== requestIdRef.current) return;
         setResults(Array.isArray(res) ? res : []);
       } catch (err) {
+        if (err?.name === "AbortError") return;
         if (requestId !== requestIdRef.current) return;
         setError(err.message || "Search failed");
         setResults(null);
       } finally {
-        if (requestId === requestIdRef.current) setLoading(false);
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+          if (requestId === requestIdRef.current) setLoading(false);
+        }
       }
     },
-    [apiFetch]
+    [apiFetch, abortInFlight]
   );
 
-  // Search automatically once the user pauses typing. Query changes also
-  // invalidate any in-flight request so stale results never overwrite newer
-  // input. Pressing Enter still triggers an immediate search.
+  // Search automatically once the user pauses typing. Query changes cancel
+  // pending timers and abort any in-flight request so stale results never
+  // overwrite newer input. Pressing Enter still triggers an immediate search.
   useEffect(() => {
     clearDebounceTimer();
+    abortInFlight();
     requestIdRef.current += 1;
     setLoading(false);
 
@@ -83,13 +101,19 @@ export default function FriendSearch({
     }, SEARCH_DEBOUNCE_MS);
 
     return clearDebounceTimer;
-  }, [query, searchForFriend, clearDebounceTimer]);
+  }, [
+    query,
+    searchForFriend,
+    clearDebounceTimer,
+    abortInFlight,
+  ]);
 
   useEffect(
     () => () => {
+      abortInFlight();
       requestIdRef.current += 1;
     },
-    []
+    [abortInFlight]
   );
 
   const helperRender = (other_user) => {
