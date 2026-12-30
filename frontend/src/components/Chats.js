@@ -189,12 +189,12 @@ export default function Chats({
   return (
     <>
       {friends.length > 0 && (
-        <div>
+        <section className="chats-section">
           <h3>Chat with friends:</h3>
-          <ul>
+          <ul className="chats-friends-list">
             {friends.map((f) => (
               <li key={f.id}>
-                {f.username}{" "}
+                <span className="chat-friend-name">{f.username}</span>
                 {!selectedFriends.some((friend) => friend.id === f.id) && (
                   <button
                     type="button"
@@ -208,7 +208,7 @@ export default function Chats({
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
       {selectedFriends.map((friend) => (
         <ChatWindow
