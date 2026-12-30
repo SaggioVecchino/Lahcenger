@@ -1,0 +1,52 @@
+plugins {
+    id "com.android.application"
+}
+
+def appUrl = (System.getenv("APP_URL") ?: "").trim()
+if (!(appUrl ==~ /https?:\/\/[A-Za-z0-9.\-]+(:\d+)?(\/[^\s"\\]*)?/)) {
+    throw new GradleException("Set APP_URL to your website's address, such as https://chat.example.com")
+}
+
+android {
+    namespace "com.lahcenger.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.lahcenger.app"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+        buildConfigField "String", "APP_URL", "\"${appUrl}\""
+        // Android blocks unencrypted http:// unless the app asks for it.
+        manifestPlaceholders = [allowHttp: appUrl.startsWith("http://").toString()]
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            storeFile rootProject.file("signing/release.p12")
+            storePassword rootProject.file("signing/password.txt").text.trim()
+            keyAlias "lahcenger"
+            keyPassword storePassword
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}

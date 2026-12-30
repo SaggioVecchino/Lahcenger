@@ -1,0 +1,6 @@
+/out/
+/.gradle/
+/app/build/
+/local.properties
+# Signing key: back it up, and never commit it.
+/signing/

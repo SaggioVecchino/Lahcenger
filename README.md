@@ -53,6 +53,7 @@ messaging_app/
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   └── requirements-dev.txt
+├── 📱 mobile/                    # Android app (WebView), see mobile/README.md
 └── ⚛️ frontend/
     ├── Dockerfile
     ├── nginx.conf

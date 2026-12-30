@@ -1,0 +1,14 @@
+# Builds the APK. Usage: docker compose run --rm apk
+name: lahcenger-mobile
+services:
+  apk:
+    build: .
+    environment:
+      APP_URL: "${APP_URL:?Copy .env.example to .env and set APP_URL}"
+    volumes:
+      - .:/project
+      - gradle_cache:/home/gradle/.gradle
+    command: bash /project/build.sh
+
+volumes:
+  gradle_cache:
