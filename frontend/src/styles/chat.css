@@ -55,9 +55,12 @@ h3 {
   background: #575757;
 }
 
+/* The fixed cap must live here, not on the image: percentage max-widths are
+   ignored when the bubble is sized to its content, so a wide photo would
+   stretch the bubble well past the displayed image. */
 .chat-image-button {
   display: block;
-  max-width: 100%;
+  max-width: 400px;
   margin-top: 4px;
   padding: 0;
   border: 0;
@@ -73,7 +76,7 @@ h3 {
 
 .chat-image {
   display: block;
-  max-width: min(400px, 100%);
+  max-width: 100%;
   max-height: 400px;
   width: auto;
   height: auto;
