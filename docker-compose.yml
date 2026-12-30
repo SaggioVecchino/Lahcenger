@@ -13,13 +13,19 @@ services:
       - backend_data:/data
     restart: unless-stopped
 
+  # Development frontend: runs `npm start` (CRA dev server) with source mounts
+  # so host edits hot-reload without rebuilding the image.
   frontend:
     build:
       context: ./frontend
-      args:
-        REACT_APP_BACKEND_URI: ${REACT_APP_BACKEND_URI:-http://localhost:5000}
+      target: dev
+    environment:
+      REACT_APP_BACKEND_URI: "${REACT_APP_BACKEND_URI:-http://localhost:5000}"
     ports:
-      - "${FRONTEND_PORT:-3000}:80"
+      - "${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
     depends_on:
       backend:
         condition: service_healthy

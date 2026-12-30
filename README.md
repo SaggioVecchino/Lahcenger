@@ -16,7 +16,7 @@ A real-time, full-stack chat app — React on the front, Flask + Socket.IO on th
 - 🔁 **Auto-reconnect & catch-up** — reconnects indefinitely with backoff, retries on network/tab return, and recovers/notifies messages sent while offline
 - 📱 **Multi-device** — same account, multiple sessions, all in sync
 - 🛡️ **Hardened by default** — fail-fast secret, CORS allow-list, signed image URLs, upload validation, rate limiting
-- 🐳 **Docker-ready** — gunicorn backend + nginx frontend, built via multi-stage Dockerfiles
+- 🐳 **Docker-ready** — dev compose runs `npm start` with live reload; production compose uses gunicorn + nginx
 
 ---
 
@@ -36,7 +36,8 @@ A real-time, full-stack chat app — React on the front, Flask + Socket.IO on th
 
 ```
 messaging_app/
-├── 🐳 docker-compose.yml
+├── 🐳 docker-compose.yml          # development (hot-reloading frontend)
+├── 🐳 docker-compose.prod.yml     # production (gunicorn + nginx)
 ├── 📝 .example.env
 ├── 🐍 backend/
 │   ├── app.py            # app factory, gunicorn entrypoint (`app:app`)
@@ -88,8 +89,8 @@ The backend automatically loads the project-root `.env` on startup (existing env
 | Variable | What it does |
 |---|---|
 | `SECRET_KEY` | 🔒 **Required.** JWT signing key and upload-URL signing key (min 16 chars) |
-| `REACT_APP_BACKEND_URI` | Where the frontend finds the backend (e.g. `http://localhost:5000`) |
-| `FRONTEND_PORT` | Host port for the nginx-served React build (compose, default `3000`) |
+| `REACT_APP_BACKEND_URI` | Where the frontend finds the backend (e.g. `http://localhost:5000`). Read at runtime by the dev container; baked into the production build |
+| `FRONTEND_PORT` | Host port for the frontend (compose, default `3000`) |
 | `BACKEND_PORT` | Host port for the Flask API (compose, default `5000`) |
 | `CORS_ORIGINS` | Comma-separated origins allowed to call the backend (default `http://localhost:3000,http://127.0.0.1:3000`) |
 | `JWT_EXP_DELTA_SECONDS` | Token lifetime (optional, default 7 days) |
@@ -105,7 +106,19 @@ docker compose up --build
 
 Frontend → `http://localhost:3000` · Backend → `http://localhost:5000`
 
-Compose builds a gunicorn image for the backend (with `/health` healthcheck) and an nginx image for the frontend, waits for the backend to be healthy, and stores the SQLite DB + uploads in the `backend_data` volume.
+Compose builds a gunicorn image for the backend (with `/health` healthcheck) and a Node dev image for the frontend. The frontend container runs `npm start`, and `frontend/src` + `frontend/public` are bind-mounted from your host, so edits hot-reload in the browser without rebuilding. The SQLite DB + uploads live in the `backend_data` volume.
+
+- Rebuild after changing `frontend/package.json` / `package-lock.json` or backend files: `docker compose up -d --build`
+- Follow frontend/CRA output: `docker compose logs -f frontend`
+- Use the project-root `.env` for `REACT_APP_BACKEND_URI` and `CORS_ORIGINS` (the frontend container reads them from Compose environment).
+
+**Production build** (gunicorn + nginx serving the static React bundle):
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Rebuild this stack after any frontend/backend source or `.env` change since the static bundle and backend code are baked into the images.
 
 ### 3️⃣ Run manually 🛠️
 
@@ -134,7 +147,7 @@ npm start                     # 👉 http://localhost:3000
 
 1. Make sure the backend is actually running — `python app.py` exits immediately if `SECRET_KEY` is missing; check `http://localhost:5000/health`.
 2. `CORS_ORIGINS` must include the exact origin shown in your browser's address bar (scheme + host + port, no trailing slash). If you open the frontend via a LAN/Tailscale IP or a different port, add that origin to `CORS_ORIGINS` in `.env` and restart the backend.
-3. If the frontend is opened from another device, set `REACT_APP_BACKEND_URI` in `frontend/.env` to the host's reachable address (e.g. `http://192.168.1.10:5000`) and restart `npm start`.
+3. If the frontend is opened from another device, set `REACT_APP_BACKEND_URI` to the host's reachable address (e.g. `http://192.168.1.10:5000`) in the project-root `.env` (Docker) or `frontend/.env` (manual `npm start`), then restart the frontend container / `npm start`.
 
 ---
 

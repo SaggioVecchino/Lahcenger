@@ -1,0 +1,33 @@
+# Production stack: gunicorn backend + nginx serving the static React build.
+# Usage: docker compose -f docker-compose.prod.yml up -d --build
+# (For local development with hot reload, use docker-compose.yml instead.)
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      SECRET_KEY: "${SECRET_KEY:?SECRET_KEY is required - set it in .env (see .example.env)}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      DB_PATH: /data/app.db
+      UPLOAD_FOLDER: /data/uploads
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+    volumes:
+      - backend_data:/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+      args:
+        REACT_APP_BACKEND_URI: ${REACT_APP_BACKEND_URI:-http://localhost:5000}
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend_data:
