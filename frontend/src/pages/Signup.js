@@ -11,7 +11,7 @@ export default function Signup() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (username, password) => {
+  const handleSubmit = async (username, password, confirmPassword) => {
     if (!username) {
       setError("Username is required.");
       return;
@@ -20,6 +20,10 @@ export default function Signup() {
       setError(
         "Password must be at least 8 characters and include both letters and numbers."
       );
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
       return;
     }
     setError(null);

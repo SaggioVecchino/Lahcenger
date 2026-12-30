@@ -3,6 +3,7 @@ import {
   extractTokenFromSession,
   extractUserFromSession,
   findFirstUnreadMessageId,
+  getPasswordStrength,
   isPasswordAcceptable,
   resolveMediaUrl,
 } from "./utils";
@@ -45,6 +46,28 @@ test("password policy requires 8+ chars with letters and digits", () => {
   expect(isPasswordAcceptable("onlyletters")).toBe(false);
   expect(isPasswordAcceptable("12345678")).toBe(false);
   expect(isPasswordAcceptable(null)).toBe(false);
+});
+
+test("getPasswordStrength fills criteria from 0 to 5", () => {
+  expect(getPasswordStrength("")).toMatchObject({ score: 0, label: "" });
+  expect(getPasswordStrength("abc")).toMatchObject({
+    score: 1,
+    label: "Very weak",
+  });
+  expect(getPasswordStrength("abcdefgh")).toMatchObject({ score: 2 });
+  expect(getPasswordStrength("password123")).toMatchObject({
+    score: 3,
+    label: "Fair",
+  });
+  expect(getPasswordStrength("Password123")).toMatchObject({
+    score: 4,
+    label: "Good",
+  });
+  expect(getPasswordStrength("Password123!")).toMatchObject({
+    score: 5,
+    label: "Strong",
+  });
+  expect(getPasswordStrength(null)).toMatchObject({ score: 0 });
 });
 
 test("findFirstUnreadMessageId ignores read messages and my own messages", () => {
