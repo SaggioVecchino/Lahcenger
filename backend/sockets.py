@@ -36,7 +36,7 @@ def on_connect(auth=None):
             "server_time": now_utc().replace(tzinfo=None).isoformat(),
         },
     )
-    user_connected(user.id, request.sid)
+    user_connected(user.id, request.sid, jti)
     return True
 
 

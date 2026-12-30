@@ -1,4 +1,4 @@
-from conftest import events_named
+from conftest import auth_headers, events_named, login
 
 
 def _states(sock):
@@ -74,3 +74,26 @@ def test_new_friends_learn_each_others_status(
     make_friends(alice, carol)
     assert _changes(alice_socket) == [{"user_id": carol["id"], "online": True}]
     assert _changes(carol_socket) == [{"user_id": alice["id"], "online": True}]
+
+
+def test_logout_shows_user_offline_and_keeps_other_devices(
+    client, user_factory, make_friends, socket_factory
+):
+    alice = user_factory("alice")
+    bob = user_factory("bob")
+    make_friends(alice, bob)
+    alice_socket = socket_factory(alice["token"])
+    laptop = socket_factory(bob["token"])
+    phone_token = login(client, "bob")
+    phone = socket_factory(phone_token)
+    alice_socket.get_received()
+
+    # Logging out closes that login's sockets even if the client does not.
+    client.post("/logout", headers=bob["headers"])
+    assert not laptop.is_connected()
+    assert phone.is_connected()
+    assert _changes(alice_socket) == []
+
+    client.post("/logout", headers=auth_headers(phone_token))
+    assert not phone.is_connected()
+    assert _changes(alice_socket) == [{"user_id": bob["id"], "online": False}]

@@ -24,6 +24,10 @@ def create_app(test_config=None):
         async_mode="threading",
         cors_allowed_origins=app.config["CORS_ORIGINS"],
         max_http_buffer_size=app.config["SOCKET_MAX_BUFFER_BYTES"],
+        # Shorter than the 25s/20s defaults, so friends who lose their network
+        # without closing the connection are shown offline sooner.
+        ping_interval=10,
+        ping_timeout=10,
     )
 
     from routes.auth import auth_bp
