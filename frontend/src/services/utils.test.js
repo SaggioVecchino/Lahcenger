@@ -2,6 +2,7 @@ import { BACKEND_URI, LOCAL_STORAGE_NAME } from "./constants";
 import {
   extractTokenFromSession,
   extractUserFromSession,
+  findFirstUnreadMessageId,
   isPasswordAcceptable,
   resolveMediaUrl,
 } from "./utils";
@@ -44,4 +45,22 @@ test("password policy requires 8+ chars with letters and digits", () => {
   expect(isPasswordAcceptable("onlyletters")).toBe(false);
   expect(isPasswordAcceptable("12345678")).toBe(false);
   expect(isPasswordAcceptable(null)).toBe(false);
+});
+
+test("findFirstUnreadMessageId ignores read messages and my own messages", () => {
+  const messages = [
+    { id: "m1", sender_id: "friend", recipient_id: "me", status: "read" },
+    { id: "m2", sender_id: "me", recipient_id: "friend", status: "sent" },
+    { id: "m3", sender_id: "friend", recipient_id: "me", status: "received" },
+    { id: "m4", sender_id: "friend", recipient_id: "me", status: "sent" },
+  ];
+  expect(findFirstUnreadMessageId(messages, "me", "friend")).toBe("m3");
+  expect(
+    findFirstUnreadMessageId(
+      messages.filter((message) => message.status === "read"),
+      "me",
+      "friend"
+    )
+  ).toBeNull();
+  expect(findFirstUnreadMessageId(messages, null, "friend")).toBeNull();
 });

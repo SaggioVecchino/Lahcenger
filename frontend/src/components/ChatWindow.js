@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { API_MESSAGES_HISTORY } from "../services/constants";
+import { findFirstUnreadMessageId } from "../services/utils";
 import Message from "./Message";
 import ImageLightbox from "./ImageLightbox";
 import "../styles/chat.css";
@@ -38,6 +45,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const messageInput = useRef(null);
   const conversation = useRef(null);
+  const conversationContent = useRef(null);
   const fileInput = useRef(null);
   const { heIsWriting } = useCurrentlyWriting(
     messageInput,
@@ -45,6 +53,42 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     user,
     friend_recipient.id
   );
+
+  // Scroll anchoring. `scrollTargetRef` stays active until the user scrolls
+  // away (or a newer message switches it to the bottom), so late-loading images
+  // can grow without moving the first unread message (or the bottom edge).
+  const scrollTargetRef = useRef(null);
+  const expectedScrollTopRef = useRef(null);
+  const initialScrollPendingRef = useRef(true);
+
+  const applyScrollTarget = useCallback(() => {
+    const container = conversation.current;
+    const target = scrollTargetRef.current;
+    if (!container || !target) return;
+
+    if (target.type === "unread") {
+      const messageElement = container.querySelector(
+        `[data-message-id="${target.messageId}"]`
+      );
+      if (messageElement) {
+        const containerRect = container.getBoundingClientRect();
+        const messageRect = messageElement.getBoundingClientRect();
+        const paddingTop =
+          parseFloat(window.getComputedStyle(container).paddingTop) || 0;
+        container.scrollTop +=
+          messageRect.top -
+          containerRect.top -
+          container.clientTop -
+          paddingTop;
+        expectedScrollTopRef.current = container.scrollTop;
+        return;
+      }
+    }
+
+    // All-read conversations and newly arrived messages pin to the bottom.
+    container.scrollTop = container.scrollHeight;
+    expectedScrollTopRef.current = container.scrollTop;
+  }, []);
 
   const closeAttachmentPreview = useCallback(() => setPreviewOpen(false), []);
 
@@ -56,6 +100,9 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
   // socket while the request was in flight.
   useEffect(() => {
     let ignore = false;
+    initialScrollPendingRef.current = true;
+    scrollTargetRef.current = null;
+    expectedScrollTopRef.current = null;
     setLoading(true);
     setError(null);
     apiFetch(`${API_MESSAGES_HISTORY}/${friend_recipient.id}`)
@@ -111,6 +158,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
       ) {
         return;
       }
+      scrollTargetRef.current = { type: "bottom" };
       setMessages((prev) =>
         prev.some((m) => m.id === payload.id) ? prev : [...prev, payload]
       );
@@ -170,12 +218,80 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     return () => socket.off("error", onError);
   }, [socket, friend_recipient.id]);
 
-  useEffect(() => {
-    const element = conversation.current;
-    if (element) {
-      element.scrollTop = element.scrollHeight;
+  // Decide the initial position once history is rendered: top of the first
+  // unread message, or bottom when everything is already read. Afterwards
+  // re-apply the active target whenever messages or the typing row change.
+  useLayoutEffect(() => {
+    if (loading) return;
+    if (initialScrollPendingRef.current) {
+      initialScrollPendingRef.current = false;
+      const firstUnreadId = findFirstUnreadMessageId(
+        messages,
+        user?.id,
+        friend_recipient.id
+      );
+      scrollTargetRef.current = firstUnreadId
+        ? { type: "unread", messageId: firstUnreadId }
+        : { type: "bottom" };
+    } else if (heIsWriting) {
+      scrollTargetRef.current = { type: "bottom" };
     }
-  }, [messages, heIsWriting]);
+    if (scrollTargetRef.current) applyScrollTarget();
+  }, [
+    loading,
+    messages,
+    heIsWriting,
+    user?.id,
+    friend_recipient.id,
+    applyScrollTarget,
+  ]);
+
+  // Images have no known height until they load. Re-apply the active anchor
+  // whenever the content resizes or an image finishes loading so variable
+  // image heights do not push the target out of place.
+  useEffect(() => {
+    const container = conversation.current;
+    const content = conversationContent.current;
+    if (!container || !content) return undefined;
+
+    const reapplyTarget = () => {
+      if (scrollTargetRef.current) applyScrollTarget();
+    };
+
+    let observer = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(reapplyTarget);
+      observer.observe(content);
+    }
+    const onImageLoad = (event) => {
+      if (event.target instanceof HTMLImageElement) reapplyTarget();
+    };
+    container.addEventListener("load", onImageLoad, true);
+
+    return () => {
+      if (observer) observer.disconnect();
+      container.removeEventListener("load", onImageLoad, true);
+    };
+  }, [applyScrollTarget]);
+
+  // Stop auto-anchoring as soon as the user manually scrolls away, so a
+  // late image load cannot snap them back.
+  useEffect(() => {
+    const container = conversation.current;
+    if (!container) return undefined;
+    const onScroll = () => {
+      if (!scrollTargetRef.current) return;
+      const expected = expectedScrollTopRef.current;
+      if (
+        expected !== null &&
+        Math.abs(container.scrollTop - expected) > 2
+      ) {
+        scrollTargetRef.current = null;
+      }
+    };
+    container.addEventListener("scroll", onScroll, { passive: true });
+    return () => container.removeEventListener("scroll", onScroll);
+  }, []);
 
   const sendMessage = useCallback(() => {
     if (!socket || !friend_recipient) return;
@@ -262,27 +378,29 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
           </div>
         </header>
         <div className="conversation" ref={conversation} aria-live="polite">
-          {loading && <div className="chat-info">Loading messages...</div>}
-          {!loading && messages.length === 0 && (
-            <div className="chat-info">No messages yet. Say hi!</div>
-          )}
-          {messages.map((message, index) => (
-            <Message
-              key={message.id}
-              message={message}
-              userId={user?.id}
-              isLastMessage={index === messages.length - 1}
-              messageArea={messageInput}
-              socket={socket}
-            />
-          ))}
-          {heIsWriting && (
-            <div className="me-receiver-container">
-              <div className="me-receiver is-writing">
-                {friend_recipient.username} is writing...
+          <div className="conversation-content" ref={conversationContent}>
+            {loading && <div className="chat-info">Loading messages...</div>}
+            {!loading && messages.length === 0 && (
+              <div className="chat-info">No messages yet. Say hi!</div>
+            )}
+            {messages.map((message, index) => (
+              <Message
+                key={message.id}
+                message={message}
+                userId={user?.id}
+                isLastMessage={index === messages.length - 1}
+                messageArea={messageInput}
+                socket={socket}
+              />
+            ))}
+            {heIsWriting && (
+              <div className="me-receiver-container">
+                <div className="me-receiver is-writing">
+                  {friend_recipient.username} is writing...
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
         {error && (
           <div className="form-error chat-error" role="alert">

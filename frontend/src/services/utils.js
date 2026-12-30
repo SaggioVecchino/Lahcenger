@@ -43,3 +43,19 @@ export const resolveMediaUrl = (url) => {
   if (/^(https?:|data:|blob:)/i.test(url)) return url;
   return `${BACKEND_URI}${url.startsWith("/") ? "" : "/"}${url}`;
 };
+
+/**
+ * Find the first incoming message from `friendId` that this user has not read
+ * yet. Delivery status ("sent"/"received") is still unread; only "read" counts
+ * as seen.
+ */
+export const findFirstUnreadMessageId = (messages, userId, friendId) => {
+  if (!Array.isArray(messages) || !userId || !friendId) return null;
+  const firstUnread = messages.find(
+    (message) =>
+      message?.sender_id === friendId &&
+      message?.recipient_id === userId &&
+      message?.status !== "read"
+  );
+  return firstUnread?.id ?? null;
+};

@@ -227,6 +227,11 @@ h3 {
   display: block;
 }
 
+.conversation-content {
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
 /* Full-screen photo lightbox */
 .image-lightbox {
   position: fixed;
