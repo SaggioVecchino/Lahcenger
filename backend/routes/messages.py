@@ -3,7 +3,7 @@ import datetime
 from flask import Blueprint, current_app, g, jsonify, request, send_from_directory
 from sqlalchemy import and_, or_
 
-from models import Friendship, Message
+from models import Friendship, Message, User
 from security import token_required, verify_upload_token
 from utils import serialize_message
 
@@ -11,6 +11,17 @@ messages_bp = Blueprint("messages", __name__)
 
 DEFAULT_HISTORY_LIMIT = 200
 MAX_HISTORY_LIMIT = 500
+
+
+def _parse_iso_utc(value):
+    """Parse an ISO timestamp into a naive UTC datetime (or None if invalid)."""
+    try:
+        dt = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return dt
 
 
 @messages_bp.route("/messages/history/<other_user_id>", methods=["GET"])
@@ -45,16 +56,9 @@ def messages_history(other_user_id):
 
     before = request.args.get("before")
     if before:
-        try:
-            before_dt = datetime.datetime.fromisoformat(
-                before.replace("Z", "+00:00")
-            )
-        except ValueError:
+        before_dt = _parse_iso_utc(before)
+        if before_dt is None:
             return jsonify({"message": "invalid before parameter"}), 400
-        if before_dt.tzinfo is not None:
-            before_dt = before_dt.astimezone(datetime.timezone.utc).replace(
-                tzinfo=None
-            )
         query = query.filter(Message.created_at < before_dt)
 
     msgs = (
@@ -64,6 +68,42 @@ def messages_history(other_user_id):
     )
     msgs.reverse()
     return jsonify([serialize_message(m) for m in msgs])
+
+
+@messages_bp.route("/messages/missed", methods=["GET"])
+@token_required
+def messages_missed():
+    """Return incoming messages created after `since` (for reconnect catch-up)."""
+    user = g.current_user
+    since = request.args.get("since")
+    if not since:
+        return jsonify({"message": "since parameter is required"}), 400
+    since_dt = _parse_iso_utc(since)
+    if since_dt is None:
+        return jsonify({"message": "invalid since parameter"}), 400
+
+    msgs = (
+        Message.query.filter(
+            Message.recipient_id == user.id,
+            Message.created_at > since_dt,
+        )
+        .order_by(Message.created_at.asc(), Message.id.asc())
+        .limit(MAX_HISTORY_LIMIT)
+        .all()
+    )
+    sender_ids = {m.sender_id for m in msgs}
+    usernames = {}
+    if sender_ids:
+        usernames = {
+            u.id: u.username
+            for u in User.query.filter(User.id.in_(sender_ids)).all()
+        }
+    result = []
+    for message in msgs:
+        item = serialize_message(message)
+        item["sender_username"] = usernames.get(message.sender_id)
+        result.append(item)
+    return jsonify(result)
 
 
 @messages_bp.route("/uploads/<filename>", methods=["GET"])

@@ -1,3 +1,5 @@
+import time
+
 from conftest import events_named
 from models import Message
 
@@ -249,6 +251,70 @@ def test_history_pagination(
         headers=alice["headers"],
     )
     assert bad.status_code == 400
+
+
+def test_connect_emits_server_time(user_factory, socket_factory):
+    alice = user_factory("alice")
+    sock = socket_factory(alice["token"])
+    events = events_named(sock, "connected")
+    assert len(events) == 1
+    assert events[0]["args"][0]["server_time"]
+
+
+def test_missed_messages_endpoint(
+    client, user_factory, make_friends, socket_factory
+):
+    alice = user_factory("alice")
+    bob = user_factory("bob")
+    make_friends(alice, bob)
+    alice_socket, bob_socket = _socket_pair(socket_factory, alice, bob)
+
+    _send(alice_socket, bob["id"], "first")
+    first = events_named(bob_socket, "new_message")[0]["args"][0]
+    time.sleep(0.005)
+    _send(alice_socket, bob["id"], "second")
+    second = events_named(bob_socket, "new_message")[0]["args"][0]
+
+    assert (
+        client.get("/messages/missed?since=2026-01-01T00:00:00").status_code
+        == 401
+    )
+    assert client.get("/messages/missed", headers=bob["headers"]).status_code == 400
+    assert (
+        client.get(
+            "/messages/missed?since=not-a-date", headers=bob["headers"]
+        ).status_code
+        == 400
+    )
+
+    all_incoming = client.get(
+        "/messages/missed?since=1970-01-01T00:00:00", headers=bob["headers"]
+    ).get_json()
+    assert [m["content"] for m in all_incoming] == ["first", "second"]
+    assert all_incoming[0]["sender_username"] == "alice"
+
+    # Outgoing messages are not "missed" for the sender.
+    assert (
+        client.get(
+            "/messages/missed?since=1970-01-01T00:00:00",
+            headers=alice["headers"],
+        ).get_json()
+        == []
+    )
+
+    since_first = client.get(
+        "/messages/missed",
+        query_string={"since": first["created_at"]},
+        headers=bob["headers"],
+    ).get_json()
+    assert [m["id"] for m in since_first] == [second["id"]]
+
+    since_second = client.get(
+        "/messages/missed",
+        query_string={"since": second["created_at"]},
+        headers=bob["headers"],
+    ).get_json()
+    assert since_second == []
 
 
 def test_typing_events_only_between_friends(

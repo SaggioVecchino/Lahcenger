@@ -5,7 +5,7 @@ from flask import current_app, g, session
 from flask_socketio import ConnectionRefusedError, emit, join_room
 
 from extensions import db
-from models import Friendship, Message
+from models import Friendship, Message, now_utc
 from security import (
     TokenError,
     resolve_token,
@@ -28,7 +28,15 @@ def on_connect(auth=None):
     session["user_id"] = user.id
     session["jti"] = jti
     join_room(user_room(user.id))
-    emit("connected", {"message": "connected", "user_id": user.id})
+    emit(
+        "connected",
+        {
+            "message": "connected",
+            "user_id": user.id,
+            # Naive UTC ISO string, matching Message.created_at serialization.
+            "server_time": now_utc().replace(tzinfo=None).isoformat(),
+        },
+    )
     return True
 
 

@@ -194,6 +194,7 @@ All 🔒 endpoints expect `Authorization: Bearer <token>` and return JSON.
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/messages/history/<user_id>?limit=200&before=<ISO>` | Conversation history (friends only, max 500 per page, newest-first window returned oldest→newest) |
+| `GET` | `/messages/missed?since=<ISO>` | Incoming messages created after `since` (used to catch up after reconnects) |
 | `GET` | `/uploads/<filename>?token=<signed>` | Fetch a shared image (short-lived signed URL, no header needed) |
 
 Errors use appropriate status codes: `400` validation, `401` auth, `403` not friends, `404` missing, `409` conflict, `429` rate limited.
@@ -222,7 +223,7 @@ io(BACKEND_URI, { auth: { token } });
 
 | Event | Meaning |
 |---|---|
-| `connected` | 🤝 Handshake OK |
+| `connected` | 🤝 Handshake OK (includes `server_time` for reconnect catch-up) |
 | `new_message` | 💬 New message (echoed to sender for multi-device sync) |
 | `he_received_message` | ✅ Delivered — `{ message_id, created_at }` |
 | `he_read_message` | 👀 Seen — `{ message_id, created_at }` |
