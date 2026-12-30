@@ -269,7 +269,7 @@ io(BACKEND_URI, { auth: { token } });
 - ⏳ JWTs expire after **7 days**; logout revokes the token by `jti` — live sockets are cut off too
 - 🚪 Users join private Socket.IO rooms (`user_<id>`) so events only reach the right person
 - 🌐 **CORS allow-list** (`CORS_ORIGINS`) for both HTTP and Socket.IO
-- 🖼️ Uploads are **validated by magic bytes** (png/jpg/gif/webp), size-capped, stored with a server-chosen extension, and served via **signed, expiring URLs** with `nosniff`
+- 🖼️ Uploads are **validated by magic bytes** (png/jpg/gif/webp), size-capped, stored once per unique content (**SHA-256** filename) with a server-chosen extension, and served via **signed, expiring URLs** with `nosniff`
 - 🚦 **Rate limits** on login, signup, search and socket messaging
 - 🔐 No default secret — the app **fails fast** if `SECRET_KEY` is missing or too short
 

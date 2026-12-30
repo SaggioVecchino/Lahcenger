@@ -1,6 +1,3 @@
-import os
-import uuid
-
 from flask import current_app, g, session
 from flask_socketio import ConnectionRefusedError, emit, join_room
 
@@ -15,6 +12,7 @@ from utils import (
     check_rate_limit,
     decode_image_b64,
     serialize_message,
+    store_image,
     user_room,
 )
 
@@ -101,11 +99,10 @@ def on_send_message(data):
         except ValueError as exc:
             fail(str(exc))
             return
-        filename = f"{uuid.uuid4().hex}.{extension}"
-        image_path = os.path.join(current_app.config["UPLOAD_FOLDER"], filename)
         try:
-            with open(image_path, "wb") as handle:
-                handle.write(raw)
+            image_path = store_image(
+                raw, extension, current_app.config["UPLOAD_FOLDER"]
+            )
         except OSError:
             fail("could not store image")
             return
@@ -120,12 +117,9 @@ def on_send_message(data):
         db.session.add(message)
         db.session.commit()
     except Exception:
+        # Keep the image file: it may be shared with other messages, and a
+        # retry will reuse it.
         db.session.rollback()
-        if image_path and os.path.exists(image_path):
-            try:
-                os.remove(image_path)
-            except OSError:
-                pass
         fail("could not save message")
         return
 

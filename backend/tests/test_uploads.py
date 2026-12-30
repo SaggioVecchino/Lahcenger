@@ -1,7 +1,9 @@
 import base64
+import hashlib
 import os
 
 from conftest import events_named
+from extensions import db
 from security import sign_upload_filename
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -140,3 +142,76 @@ def test_image_cannot_be_sent_to_non_friend(
     )
     assert events_named(bob_socket, "new_message") == []
     assert _uploaded_files(app) == before
+
+
+def _stored_path(app, data, extension="png"):
+    name = f"{hashlib.sha256(data).hexdigest()}.{extension}"
+    return os.path.join(app.config["UPLOAD_FOLDER"], name)
+
+
+def test_identical_images_are_stored_once(
+    app, client, user_factory, make_friends, socket_factory
+):
+    alice = user_factory("alice")
+    bob = user_factory("bob")
+    make_friends(alice, bob)
+    alice_socket = socket_factory(alice["token"])
+    bob_socket = socket_factory(bob["token"])
+    alice_socket.get_received()
+    bob_socket.get_received()
+    before = set(_uploaded_files(app))
+
+    image = PNG_BYTES + b"same"
+    other = PNG_BYTES + b"different"
+    # Same bytes from both users, under different client names and encodings.
+    _send_image(alice_socket, bob["id"], _b64(image), filename="a.png")
+    _send_image(
+        bob_socket, alice["id"], base64.b64encode(image).decode("ascii")
+    )
+    _send_image(alice_socket, bob["id"], _b64(other))
+
+    messages = [
+        event["args"][0] for event in events_named(bob_socket, "new_message")
+    ]
+    assert len(messages) == 3
+    paths = [m["image_url"].partition("?")[0] for m in messages]
+    assert paths[0] == paths[1] != paths[2]
+    assert set(_uploaded_files(app)) - before == {
+        os.path.basename(_stored_path(app, image)),
+        os.path.basename(_stored_path(app, other)),
+    }
+    for message, expected in zip(messages, (image, image, other)):
+        assert client.get(message["image_url"]).data == expected
+    # No temporary file is left behind.
+    assert not [
+        name
+        for name in os.listdir(app.config["UPLOAD_FOLDER"])
+        if name.endswith(".tmp")
+    ]
+
+
+def test_failed_message_does_not_delete_shared_image(
+    app, client, user_factory, make_friends, socket_factory, monkeypatch
+):
+    alice = user_factory("alice")
+    bob = user_factory("bob")
+    make_friends(alice, bob)
+    alice_socket = socket_factory(alice["token"])
+    alice_socket.get_received()
+
+    image = PNG_BYTES + b"shared"
+    _send_image(alice_socket, bob["id"], _b64(image))
+    image_url = events_named(alice_socket, "new_message")[0]["args"][0][
+        "image_url"
+    ]
+
+    def broken_commit():
+        raise RuntimeError("database is down")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db.session, "commit", broken_commit)
+        _send_image(alice_socket, bob["id"], _b64(image))
+
+    errors = events_named(alice_socket, "error")
+    assert errors and errors[0]["args"][0]["message"] == "could not save message"
+    assert client.get(image_url).data == image

@@ -1,8 +1,11 @@
 import base64
 import binascii
+import hashlib
+import os
 import re
 import threading
 import time
+import uuid
 from collections import deque
 from functools import wraps
 
@@ -103,6 +106,36 @@ def decode_image_b64(image_b64, max_bytes: int):
             "unsupported image type (allowed: png, jpg, gif, webp)"
         )
     return raw, extension
+
+
+def store_image(raw: bytes, extension: str, folder: str) -> str:
+    """Store an image under its SHA-256 and return its path.
+
+    Identical images share one file, so callers must never delete the returned
+    path on their own: other messages may reference it. Raises OSError when the
+    image cannot be stored.
+    """
+    digest = hashlib.sha256(raw).hexdigest()
+    path = os.path.join(folder, f"{digest}.{extension}")
+    if os.path.exists(path):
+        return path
+    # Write to a temporary file, then rename, so that a file with a final name
+    # is always complete even after a crash or with concurrent uploads.
+    temp_path = os.path.join(folder, f".{uuid.uuid4().hex}.tmp")
+    try:
+        with open(temp_path, "wb") as handle:
+            handle.write(raw)
+        os.replace(temp_path, path)
+    except OSError:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+        # Windows refuses to replace a file that is being read: if a concurrent
+        # upload already stored the same image, that copy is just as good.
+        if not os.path.exists(path):
+            raise
+    return path
 
 
 # -----------------------
