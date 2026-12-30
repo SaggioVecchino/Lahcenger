@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import ChatWindow from "./ChatWindow";
+import PresenceDot from "./PresenceDot";
 import { useAuth } from "../contexts/AuthContext";
 import useNotification from "../hooks/useNotification";
 import { useSocket } from "../contexts/SocketContext";
@@ -194,6 +195,7 @@ export default function Chats({
           <ul className="chats-friends-list">
             {friends.map((f) => (
               <li key={f.id}>
+                <PresenceDot userId={f.id} />
                 <span className="chat-friend-name">{f.username}</span>
                 {!selectedFriends.some((friend) => friend.id === f.id) && (
                   <button

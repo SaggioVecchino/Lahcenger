@@ -47,6 +47,7 @@ messaging_app/
 │   ├── security.py       # bcrypt, JWT, auth decorators, signed upload URLs
 │   ├── utils.py          # validation, image inspection, rate limiter
 │   ├── sockets.py        # Socket.IO event handlers
+│   ├── presence.py       # online/offline tracking for friends
 │   ├── routes/           # auth.py, friends.py, messages.py blueprints
 │   ├── tests/            # pytest suite
 │   ├── Dockerfile
@@ -240,6 +241,8 @@ io(BACKEND_URI, { auth: { token } });
 | Event | Meaning |
 |---|---|
 | `connected` | 🤝 Handshake OK (includes `server_time` for reconnect catch-up) |
+| `presence_state` | 🟢 Sent on connect — `{ online_user_ids }` (friends only) |
+| `presence_changed` | 🟢 A friend came online or went offline — `{ user_id, online }` |
 | `new_message` | 💬 New message (echoed to sender for multi-device sync) |
 | `he_received_message` | ✅ Delivered — `{ message_id, created_at }` |
 | `he_read_message` | 👀 Seen — `{ message_id, created_at }` |

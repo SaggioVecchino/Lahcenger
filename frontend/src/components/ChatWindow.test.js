@@ -15,7 +15,11 @@ jest.mock("../contexts/AuthContext", () => ({
 }));
 
 jest.mock("../contexts/SocketContext", () => ({
-  useSocket: () => ({ socket: mockSocket, serverTime: null }),
+  useSocket: () => ({
+    socket: mockSocket,
+    serverTime: null,
+    onlineUserIds: new Set(),
+  }),
 }));
 
 jest.mock("../hooks/useCurrentlyWriting", () => () => ({ heIsWriting: false }));

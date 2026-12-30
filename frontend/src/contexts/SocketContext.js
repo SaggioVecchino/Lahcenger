@@ -10,6 +10,7 @@ import { useAuth } from "./AuthContext";
 import { BACKEND_URI } from "../services/constants";
 
 const SocketContext = createContext(null);
+const NOBODY_ONLINE = new Set();
 
 const AUTH_ERROR_MESSAGES = new Set([
   "not authenticated",
@@ -36,6 +37,7 @@ export const SocketProvider = ({ children }) => {
   const [connectionStatus, setConnectionStatus] = useState("disconnected");
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [serverTime, setServerTime] = useState(null);
+  const [onlineUserIds, setOnlineUserIds] = useState(NOBODY_ONLINE);
   const { user, token, clearSession } = useAuth();
   const userId = user?.id;
 
@@ -105,7 +107,26 @@ export const SocketProvider = ({ children }) => {
       if (payload?.server_time) setServerTime(payload.server_time);
     };
 
+    // The server sends the full list on every (re)connect, then changes.
+    const onPresenceState = (payload) => {
+      setOnlineUserIds(new Set(payload?.online_user_ids || []));
+    };
+
+    const onPresenceChanged = (payload) => {
+      const { user_id, online } = payload || {};
+      if (!user_id) return;
+      setOnlineUserIds((prev) => {
+        if (prev.has(user_id) === Boolean(online)) return prev;
+        const next = new Set(prev);
+        if (online) next.add(user_id);
+        else next.delete(user_id);
+        return next;
+      });
+    };
+
     const onDisconnect = (reason) => {
+      // Without a connection we cannot know who is online.
+      setOnlineUserIds(NOBODY_ONLINE);
       if (disposed || reason === "io client disconnect") return;
       setConnectionStatus("reconnecting");
       setSocketError("Connection lost. Reconnecting...");
@@ -169,6 +190,8 @@ export const SocketProvider = ({ children }) => {
 
     newSocket.on("connect", onConnect);
     newSocket.on("connected", onConnected);
+    newSocket.on("presence_state", onPresenceState);
+    newSocket.on("presence_changed", onPresenceChanged);
     newSocket.on("disconnect", onDisconnect);
     newSocket.on("connect_error", onConnectError);
     newSocket.on("error", onServerError);
@@ -186,6 +209,8 @@ export const SocketProvider = ({ children }) => {
       clearRetryTimer();
       newSocket.off("connect", onConnect);
       newSocket.off("connected", onConnected);
+      newSocket.off("presence_state", onPresenceState);
+      newSocket.off("presence_changed", onPresenceChanged);
       newSocket.off("disconnect", onDisconnect);
       newSocket.off("connect_error", onConnectError);
       newSocket.off("error", onServerError);
@@ -197,6 +222,7 @@ export const SocketProvider = ({ children }) => {
       window.removeEventListener("focus", onWindowFocus);
       newSocket.disconnect();
       setSocket(null);
+      setOnlineUserIds(NOBODY_ONLINE);
     };
   }, [userId, token, clearSession]);
 
@@ -214,6 +240,7 @@ export const SocketProvider = ({ children }) => {
         connectionStatus,
         reconnectAttempt,
         serverTime,
+        onlineUserIds,
         retryConnection,
       }}
     >

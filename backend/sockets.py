@@ -1,8 +1,9 @@
-from flask import current_app, g, session
+from flask import current_app, g, request, session
 from flask_socketio import ConnectionRefusedError, emit, join_room
 
 from extensions import db
 from models import Friendship, Message, now_utc
+from presence import user_connected, user_disconnected
 from security import (
     TokenError,
     resolve_token,
@@ -35,12 +36,14 @@ def on_connect(auth=None):
             "server_time": now_utc().replace(tzinfo=None).isoformat(),
         },
     )
+    user_connected(user.id, request.sid)
     return True
 
 
 def on_disconnect(reason=None):
     session.pop("user_id", None)
     session.pop("jti", None)
+    user_disconnected(request.sid)
 
 
 def _emit_error(message, recipient_id=None):

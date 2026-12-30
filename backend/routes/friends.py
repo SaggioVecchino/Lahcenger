@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 
 from extensions import db, socketio
 from models import FriendRequest, Friendship, User
+from presence import share_presence
 from search import rank_user_matches
 from security import token_required
 from utils import rate_limit, user_room
@@ -195,6 +196,8 @@ def respond_friend_request():
     payload = {"request_id": request_id, "responder_id": user.id}
     socketio.emit(event, payload, to=user_room(fr.from_user_id))
     socketio.emit(event, payload, to=user_room(fr.to_user_id))
+    if action == "accept":
+        share_presence(fr.from_user_id, fr.to_user_id)
     return jsonify({"message": f"friend request {fr.status}"}), 200
 
 

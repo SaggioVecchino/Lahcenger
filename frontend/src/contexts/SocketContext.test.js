@@ -145,3 +145,26 @@ test("clears the session when the server rejects an expired token", async () => 
 
   view.unmount();
 });
+
+test("tracks which friends are online", async () => {
+  const view = await renderProvider();
+  expect([...ctx.onlineUserIds]).toEqual([]);
+
+  act(() => {
+    fakeSocket.trigger("presence_state", { online_user_ids: ["bob"] });
+  });
+  expect([...ctx.onlineUserIds]).toEqual(["bob"]);
+
+  act(() => {
+    fakeSocket.trigger("presence_changed", { user_id: "carol", online: true });
+    fakeSocket.trigger("presence_changed", { user_id: "bob", online: false });
+  });
+  expect([...ctx.onlineUserIds]).toEqual(["carol"]);
+
+  act(() => {
+    fakeSocket.trigger("disconnect", "transport close");
+  });
+  expect([...ctx.onlineUserIds]).toEqual([]);
+
+  view.unmount();
+});

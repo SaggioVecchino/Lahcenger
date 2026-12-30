@@ -10,6 +10,7 @@ import { API_MESSAGES_HISTORY } from "../services/constants";
 import { findFirstUnreadMessageId } from "../services/utils";
 import Message from "./Message";
 import ImageLightbox from "./ImageLightbox";
+import PresenceDot from "./PresenceDot";
 import "../styles/chat.css";
 import sendIconButton from "../assets/sendIcon.png";
 import useCurrentlyWriting from "../hooks/useCurrentlyWriting";
@@ -430,6 +431,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
       <div className="chat-window">
         <header>
           <div>
+            <PresenceDot userId={friend_recipient.id} />
             {friend_recipient.username} {heIsWriting ? "is writing..." : null}
           </div>
           <div>
