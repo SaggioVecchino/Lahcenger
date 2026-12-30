@@ -1,6 +1,6 @@
 import pytest
 
-from config import ConfigError, build_config
+from config import ConfigError, build_config, load_env_file
 
 
 def test_signup_and_login_return_token(client):
@@ -121,6 +121,26 @@ def test_config_requires_strong_secret(monkeypatch):
         build_config({"SECRET_KEY": "too-short"})
     with pytest.raises(ConfigError):
         build_config({"SECRET_KEY": "   "})
+
+
+def test_load_env_file_reads_values_without_overriding(tmp_path, monkeypatch):
+    monkeypatch.delenv("ENV_TEST_NEW", raising=False)
+    monkeypatch.setenv("ENV_TEST_EXISTING", "real")
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# comment\n\n"
+        "ENV_TEST_NEW=from-file\n"
+        "ENV_TEST_EXISTING=from-file\n"
+        "ENV_TEST_QUOTED=\"hello world\"\n",
+        encoding="utf-8",
+    )
+    assert load_env_file(str(env_file)) is True
+    import os
+
+    assert os.environ["ENV_TEST_NEW"] == "from-file"
+    assert os.environ["ENV_TEST_EXISTING"] == "real"
+    assert os.environ["ENV_TEST_QUOTED"] == "hello world"
+    assert load_env_file(str(tmp_path / "missing.env")) is False
 
 
 def test_config_parses_cors_origins():

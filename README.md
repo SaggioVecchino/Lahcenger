@@ -76,11 +76,13 @@ Copy the example file and fill it in:
 cp .example.env .env
 ```
 
-Generate a strong secret (required — the app refuses to start without one):
+Generate a strong secret (required — the app refuses to start without one) and put it in `.env` as `SECRET_KEY=...`:
 
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
+
+The backend automatically loads the project-root `.env` on startup (existing environment variables take precedence). Docker Compose reads the same file for variable interpolation.
 
 | Variable | What it does |
 |---|---|
@@ -114,9 +116,7 @@ python -m venv venv
 source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-# PowerShell:        $env:SECRET_KEY = "paste-a-long-random-secret"
-# bash / zsh:        export SECRET_KEY="paste-a-long-random-secret"
-python app.py                 # 👉 http://localhost:5000 (dev server)
+python app.py                 # 👉 http://localhost:5000 (dev server, reads ../.env)
 ```
 
 **Frontend:**
@@ -124,8 +124,16 @@ python app.py                 # 👉 http://localhost:5000 (dev server)
 ```bash
 cd frontend
 npm install
+# Optional: create frontend/.env with REACT_APP_BACKEND_URI=http://localhost:5000
+# (defaults to http://localhost:5000 if unset). Restart `npm start` after editing it.
 npm start                     # 👉 http://localhost:3000
 ```
+
+### 🔧 Troubleshooting "Cannot reach the server"
+
+1. Make sure the backend is actually running — `python app.py` exits immediately if `SECRET_KEY` is missing; check `http://localhost:5000/health`.
+2. `CORS_ORIGINS` must include the exact origin shown in your browser's address bar (scheme + host + port, no trailing slash). If you open the frontend via a LAN/Tailscale IP or a different port, add that origin to `CORS_ORIGINS` in `.env` and restart the backend.
+3. If the frontend is opened from another device, set `REACT_APP_BACKEND_URI` in `frontend/.env` to the host's reachable address (e.g. `http://192.168.1.10:5000`) and restart `npm start`.
 
 ---
 

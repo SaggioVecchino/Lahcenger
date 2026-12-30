@@ -1,7 +1,43 @@
 import os
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
+
+
+def load_env_file(path):
+    """Load KEY=VALUE pairs from a .env file without overriding real env vars.
+
+    Supports comments, blank lines and simple single/double quoted values.
+    """
+    if not os.path.isfile(path):
+        return False
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return False
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[len("export "):].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+    return True
+
+
+# Load local configuration once at import time so `python app.py` and gunicorn
+# pick up a project-root .env (see .example.env). Existing environment
+# variables always win.
+load_env_file(os.path.join(PROJECT_ROOT, ".env"))
+load_env_file(os.path.join(BASE_DIR, ".env"))
 
 
 class ConfigError(RuntimeError):

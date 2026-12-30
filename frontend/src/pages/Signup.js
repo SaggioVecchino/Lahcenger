@@ -32,8 +32,11 @@ export default function Signup() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username, password }),
         });
-      } catch {
-        setError("Cannot reach the server. Please try again.");
+      } catch (err) {
+        console.error("Signup request failed:", err);
+        setError(
+          "Cannot reach the server. Check that the backend is running and that CORS_ORIGINS allows this page's origin."
+        );
         return;
       }
       let data = null;

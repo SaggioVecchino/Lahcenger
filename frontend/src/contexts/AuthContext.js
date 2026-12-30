@@ -90,10 +90,14 @@ export const AuthProvider = ({ children }) => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username, password }),
         });
-      } catch {
+      } catch (err) {
+        // Usually the backend is down, or CORS_ORIGINS does not include this
+        // page's origin (the browser reports both as a failed fetch).
+        console.error("Login request failed:", err);
         return {
           success: false,
-          message: "Cannot reach the server. Please try again.",
+          message:
+            "Cannot reach the server. Check that the backend is running and that CORS_ORIGINS allows this page's origin.",
         };
       }
       const data = await parseJson(res);
