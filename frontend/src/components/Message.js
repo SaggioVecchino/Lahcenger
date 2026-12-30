@@ -1,111 +1,69 @@
-import { useEffect, useState } from "react";
-import { useAuth } from "../contexts/AuthContext";
+import { useEffect } from "react";
 import MessageStatus from "./MessageStatus";
-import { useSocket } from "../contexts/SocketContext";
+import { resolveMediaUrl } from "../services/utils";
 
 export default function Message({
-  message_id,
-  sender_id,
-  content,
-  image_url,
-  message_status,
-  messageArea,
+  message,
+  userId,
   isLastMessage,
+  messageArea,
+  socket,
 }) {
-  const { user } = useAuth();
-  const { socket } = useSocket();
-  const [realStatus, setRealStatus] = useState(message_status);
-  const meSender = user.id === sender_id;
+  const { id: message_id, sender_id, content, image_url, status, created_at } =
+    message;
+  const meSender = userId === sender_id;
 
+  // Recipient acknowledges receipt of the newest incoming message.
   useEffect(() => {
-    if (isLastMessage && !meSender && realStatus !== "read") {
-      const element = messageArea.current;
-      if (
-        document.activeElement === element &&
-        document.visibilityState === "visible" &&
-        document.hasFocus()
-      ) {
-        socket.emit("i_read_message", { message_id });
-      } else {
-        const handler = () => {
-          socket.emit("i_read_message", { message_id });
-        };
-        element.addEventListener("focus", handler);
-        return () => element.removeEventListener("focus", handler);
-      }
+    if (!socket || !isLastMessage || meSender || status !== "sent") return;
+    socket.emit("i_received_message", { message_id });
+  }, [socket, isLastMessage, meSender, status, message_id, created_at]);
+
+  // Recipient marks the newest incoming message as read when the composer is
+  // focused and the tab is visible, or as soon as the composer gets focus.
+  useEffect(() => {
+    if (!socket || !isLastMessage || meSender || status === "read") {
+      return undefined;
     }
+    const element = messageArea?.current;
+    if (!element) return undefined;
+    const isReading =
+      document.activeElement === element &&
+      document.visibilityState === "visible" &&
+      document.hasFocus();
+    if (isReading) {
+      socket.emit("i_read_message", { message_id });
+      return undefined;
+    }
+    const handler = () => {
+      socket.emit("i_read_message", { message_id });
+    };
+    element.addEventListener("focus", handler);
+    return () => element.removeEventListener("focus", handler);
   }, [
-    meSender,
     socket,
     isLastMessage,
-    realStatus,
-    sender_id,
+    meSender,
+    status,
     message_id,
     messageArea,
-    content,
+    created_at,
   ]);
-
-  useEffect(() => {
-    if (isLastMessage && !meSender && realStatus === "sent") {
-      socket.emit("i_received_message", {
-        message_id,
-      });
-    }
-  }, [meSender, socket, isLastMessage, realStatus, sender_id, message_id]);
-
-  useEffect(() => {
-    if (isLastMessage && meSender && realStatus === "sent") {
-      const handler = (payload) => {
-        const message_id_socket = payload.message_id;
-        if (message_id !== message_id_socket) return;
-        // Already checked outside
-        // if (realStatus === "received") return; //no need to rerender
-        // if (realStatus === "read") return; //because if read not going back to received
-        setRealStatus("received");
-      };
-      if (
-        socket != null &&
-        meSender &&
-        isLastMessage &&
-        realStatus === "sent"
-      ) {
-        socket.on("he_received_message", handler);
-      }
-      return () => socket.off("he_received_message", handler);
-    }
-  }, [meSender, socket, isLastMessage, realStatus, sender_id, message_id]);
-
-  useEffect(() => {
-    if (isLastMessage && meSender && realStatus !== "read") {
-      const handler = (payload) => {
-        const message_id_socket = payload.message_id;
-        if (message_id !== message_id_socket) return;
-        // Already checked outside
-        // if (realStatus === "read") return; //because no need to send again and force rerendering
-        setRealStatus("read");
-      };
-      if (
-        socket != null &&
-        meSender &&
-        isLastMessage &&
-        ["sent", "received"].includes(realStatus)
-      ) {
-        socket.on("he_read_message", handler);
-      }
-      return () => socket.off("he_read_message", handler);
-    }
-  }, [meSender, socket, isLastMessage, realStatus, sender_id, message_id]);
 
   return (
     <div>
       <div
         className={meSender ? "me-sender-container" : "me-receiver-container"}
       >
-        {meSender && isLastMessage && <MessageStatus status={realStatus} />}
+        {meSender && <MessageStatus status={status} />}
         <div className={meSender ? "me-sender" : "me-receiver"}>
           {content}
           {image_url && (
-            <img src={image_url} alt="" style={{ maxWidth: "400px" }} />
+            <img
+              src={resolveMediaUrl(image_url)}
+              alt="Shared attachment"
+              className="chat-image"
+            />
           )}
         </div>
       </div>

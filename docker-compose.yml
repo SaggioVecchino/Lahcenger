@@ -1,27 +1,29 @@
 services:
   backend:
-    image: python:3.13-slim
-    working_dir: /app
-    volumes:
-      - ./backend:/app
-    command: ["sh", "-c", "pip install -r requirements.txt && python app.py"]
+    build:
+      context: ./backend
     environment:
-      - SECRET_KEY=${SECRET_KEY}
+      SECRET_KEY: "${SECRET_KEY:?SECRET_KEY is required - set it in .env (see .example.env)}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      DB_PATH: /data/app.db
+      UPLOAD_FOLDER: /data/uploads
     ports:
-      - "${BACKEND_PORT}:5000"
+      - "${BACKEND_PORT:-5000}:5000"
+    volumes:
+      - backend_data:/data
     restart: unless-stopped
 
   frontend:
-    image: node:22-slim
-    working_dir: /app
-    volumes:
-      - ./frontend:/app
-    command: ["sh", "-c", "npm i && npm run build && npm run serve"]
+    build:
+      context: ./frontend
+      args:
+        REACT_APP_BACKEND_URI: ${REACT_APP_BACKEND_URI:-http://localhost:5000}
     ports:
-      - "${FRONTEND_PORT}:3000"
-    environment:
-      - HOST=0.0.0.0
-      - REACT_APP_BACKEND_URI=${REACT_APP_BACKEND_URI}
+      - "${FRONTEND_PORT:-3000}:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  backend_data:

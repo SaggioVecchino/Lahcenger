@@ -1,39 +1,38 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import notificationSound from "../assets/notification.mp3";
 
 export default function useNotification() {
-  const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef(null);
+  const isPlayingRef = useRef(false);
 
   useEffect(() => {
-    audioRef.current = new Audio();
-    audioRef.current.src = notificationSound;
-
+    const audio = new Audio(notificationSound);
+    audio.preload = "auto";
+    audioRef.current = audio;
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
+      audio.pause();
+      audioRef.current = null;
     };
   }, []);
 
-  const playNotificationSound = async () => {
+  const checkConditionAndNotify = useCallback(async () => {
+    const isActivelyViewing =
+      document.visibilityState === "visible" && document.hasFocus();
+    if (isActivelyViewing) return;
+    const audio = audioRef.current;
+    if (!audio || isPlayingRef.current) return;
+    isPlayingRef.current = true;
     try {
-      setIsPlaying(true);
-      await audioRef.current.play();
-      setTimeout(() => setIsPlaying(false), 100);
-    } catch (error) {
-      console.error("Error playing notification sound:", error);
-      setIsPlaying(false);
+      audio.currentTime = 0;
+      await audio.play();
+    } catch {
+      // Browsers block autoplay until the user has interacted with the page.
+    } finally {
+      setTimeout(() => {
+        isPlayingRef.current = false;
+      }, 100);
     }
-  };
-
-  const checkConditionAndNotify = async () => {
-    if (document.visibilityState === "visible" || isPlaying) {
-      return;
-    }
-    await playNotificationSound();
-  };
+  }, []);
 
   return { checkConditionAndNotify };
 }

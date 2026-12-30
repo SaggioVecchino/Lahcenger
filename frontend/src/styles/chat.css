@@ -50,6 +50,16 @@ h3 {
   background: #575757;
 }
 
+.chat-image {
+  display: block;
+  max-width: min(400px, 100%);
+  max-height: 400px;
+  width: auto;
+  height: auto;
+  margin-top: 4px;
+  border-radius: 8px;
+}
+
 .is-writing {
   opacity: 0.4;
 }
@@ -89,44 +99,14 @@ h3 {
   outline: 1px solid slategrey;
 }
 
-.chat-input {
-  display: inline-block;
-  resize: none;
-  height: max-content;
-  max-height: 120px;
-  width: 400px;
-  overflow: auto;
+.chat-info {
+  color: #575757;
+  font-style: italic;
+  padding: 4px;
 }
 
-.chat-input::-webkit-scrollbar {
-  width: 0px;
-}
-
-.send-message-button {
-  display: flex;
-  position: relative;
-  justify-content: center;
-  align-items: center;
-}
-
-.send-message-button > div {
-  position: absolute;
-  display: flex;
-  right: 15px;
-  align-items: center;
-  justify-content: center;
-}
-
-.send-message-button a {
-  box-sizing: border-box;
-  text-decoration: none;
-  display: block;
-}
-
-.send-message-button img {
-  width: 30px;
-  height: 30px;
-  display: block;
+.chat-error {
+  margin: 4px 0;
 }
 
 .chat-input-container {
@@ -136,17 +116,84 @@ h3 {
 
 .chat-input-container form {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
 }
 
 .chat-input {
+  display: inline-block;
+  resize: none;
+  height: max-content;
+  max-height: 120px;
   width: 100%;
-  padding-right: 60px;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 6px;
+}
+
+.chat-input::-webkit-scrollbar {
+  width: 0px;
+}
+
+.chat-input-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.attach-button {
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+  padding: 2px 4px;
+  user-select: none;
+}
+
+.attach-button:focus-within,
+.attach-button:hover {
+  opacity: 0.7;
+}
+
+.send-button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.send-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.send-button img {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+
+.attachment-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.attachment-preview img {
+  max-height: 70px;
+  max-width: 120px;
+  border-radius: 6px;
+  border: 1px solid #4267b2;
 }
 
 .open-chat {
   text-decoration: none;
   font-size: 20px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0 4px;
 }
 
 .message-status {

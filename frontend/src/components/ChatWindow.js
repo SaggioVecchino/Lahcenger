@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { API_MESSAGES_HISTORY } from "../services/constants";
 import Message from "./Message";
@@ -7,15 +7,36 @@ import sendIconButton from "../assets/sendIcon.png";
 import useCurrentlyWriting from "../hooks/useCurrentlyWriting";
 import { useSocket } from "../contexts/SocketContext";
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+];
+
+const mergeMessages = (history, existing) => {
+  const byId = new Map();
+  [...history, ...existing].forEach((message) => {
+    if (message?.id) byId.set(message.id, message);
+  });
+  return Array.from(byId.values()).sort((a, b) => {
+    if (a.created_at === b.created_at) return 0;
+    return a.created_at < b.created_at ? -1 : 1;
+  });
+};
+
 export default function ChatWindow({ friend_recipient, closeChat }) {
   const { apiFetch, user } = useAuth();
   const { socket } = useSocket();
   const [msgContent, setMsgContent] = useState("");
   const [messages, setMessages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [attachment, setAttachment] = useState(null);
   const messageInput = useRef(null);
   const conversation = useRef(null);
-  const formMessage = useRef(null);
-  const isWritingDiv = useRef(null);
+  const fileInput = useRef(null);
   const { heIsWriting } = useCurrentlyWriting(
     messageInput,
     socket,
@@ -23,81 +44,175 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     friend_recipient.id
   );
 
-  const sendMessage = useCallback(() => {
-    if (socket && friend_recipient) {
-      socket.emit("send_message", {
-        recipient_id: friend_recipient.id,
-        content: msgContent,
-      });
-      setMsgContent("");
-    }
-  }, [friend_recipient, msgContent, socket]);
+  useEffect(() => {
+    messageInput.current?.focus();
+  }, []);
 
+  // Load conversation history; merge with anything that arrived over the
+  // socket while the request was in flight.
   useEffect(() => {
     let ignore = false;
-    const loadMessages = async () => {
-      return await apiFetch(`${API_MESSAGES_HISTORY}/${friend_recipient.id}`);
-    };
-    if (!ignore) {
-      loadMessages().then((msgs) => {
-        if (!ignore) {
-          setMessages(msgs);
-        }
+    setLoading(true);
+    setError(null);
+    apiFetch(`${API_MESSAGES_HISTORY}/${friend_recipient.id}`)
+      .then((msgs) => {
+        if (ignore) return;
+        setMessages((prev) =>
+          mergeMessages(Array.isArray(msgs) ? msgs : [], prev)
+        );
+      })
+      .catch((err) => {
+        if (ignore) return;
+        setError(err.message || "Could not load messages.");
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
       });
-    }
     return () => {
       ignore = true;
     };
-  }, [user, friend_recipient.id, apiFetch]);
+  }, [apiFetch, friend_recipient.id]);
 
-  const submitMessage = useCallback(
-    (e) => {
+  // Incoming and outgoing messages for this conversation.
+  useEffect(() => {
+    if (!socket) return undefined;
+    const onNewMessage = (payload) => {
+      if (!payload?.id) return;
+      if (
+        payload.sender_id !== friend_recipient.id &&
+        payload.recipient_id !== friend_recipient.id
+      ) {
+        return;
+      }
+      setMessages((prev) =>
+        prev.some((m) => m.id === payload.id) ? prev : [...prev, payload]
+      );
+    };
+    socket.on("new_message", onNewMessage);
+    return () => socket.off("new_message", onNewMessage);
+  }, [socket, friend_recipient.id]);
+
+  // Delivery/read receipts update every one of my messages up to the
+  // acknowledged message (the server stores them cumulatively).
+  useEffect(() => {
+    if (!socket || !user?.id) return undefined;
+    const myId = user.id;
+
+    const applyStatus = (payload, fromStatuses, toStatus) => {
+      if (!payload) return;
+      const { message_id, created_at } = payload;
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.sender_id !== myId || !fromStatuses.includes(m.status)) {
+            return m;
+          }
+          const affected = created_at
+            ? m.created_at <= created_at
+            : m.id === message_id;
+          return affected ? { ...m, status: toStatus } : m;
+        })
+      );
+    };
+
+    const onReceived = (payload) =>
+      applyStatus(payload, ["sent"], "received");
+    const onRead = (payload) =>
+      applyStatus(payload, ["sent", "received"], "read");
+
+    socket.on("he_received_message", onReceived);
+    socket.on("he_read_message", onRead);
+    return () => {
+      socket.off("he_received_message", onReceived);
+      socket.off("he_read_message", onRead);
+    };
+  }, [socket, user?.id]);
+
+  // Surface server-side send errors for this conversation.
+  useEffect(() => {
+    if (!socket) return undefined;
+    const onError = (payload) => {
+      if (
+        payload?.recipient_id &&
+        payload.recipient_id !== friend_recipient.id
+      ) {
+        return;
+      }
+      setError(payload?.message || "Something went wrong.");
+    };
+    socket.on("error", onError);
+    return () => socket.off("error", onError);
+  }, [socket, friend_recipient.id]);
+
+  useEffect(() => {
+    const element = conversation.current;
+    if (element) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [messages, heIsWriting]);
+
+  const sendMessage = useCallback(() => {
+    if (!socket || !friend_recipient) return;
+    const content = msgContent.trim();
+    if (!content && !attachment) return;
+    if (!socket.connected) {
+      setError("Not connected. Please wait a moment and try again.");
+      return;
+    }
+    const payload = { recipient_id: friend_recipient.id };
+    if (content) payload.content = content;
+    if (attachment) {
+      payload.image_b64 = attachment.dataUrl;
+      payload.filename = attachment.name;
+    }
+    socket.emit("send_message", payload);
+    setMsgContent("");
+    setAttachment(null);
+    setError(null);
+    if (fileInput.current) fileInput.current.value = "";
+  }, [attachment, friend_recipient, msgContent, socket]);
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    sendMessage();
+  };
+
+  const onKeyDown = (e) => {
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.nativeEvent.isComposing
+    ) {
       e.preventDefault();
       sendMessage();
-    },
-    [sendMessage]
-  );
+    }
+  };
 
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        submitMessage(e); //This will contain prevent default
-      }
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setError("Unsupported image type (png, jpg, gif or webp only).");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError("Image is too large (max 5 MB).");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAttachment({ name: file.name, dataUrl: reader.result });
+      setError(null);
     };
-    const element_input = messageInput.current;
-    element_input.addEventListener("keypress", handler);
-    return () => element_input.removeEventListener("keypress", handler);
-  }, [sendMessage, submitMessage]);
+    reader.onerror = () => setError("Could not read the selected image.");
+    reader.readAsDataURL(file);
+  };
 
-  useEffect(() => {
-    if (socket != null) {
-      const handler = (payload) => {
-        if (
-          payload.sender_id === friend_recipient?.id ||
-          payload.recipient_id === friend_recipient?.id
-        ) {
-          setMessages((prev) => [...prev, payload]);
-        }
-      };
-      socket.on("new_message", handler);
-      return () => socket.off("new_message", handler);
-    }
-  }, [socket, friend_recipient, user]);
-
-  useEffect(() => {
-    conversation.current.scrollTop = conversation.current.scrollHeight;
-  }, [messages]);
-
-  useEffect(() => {
-    if (heIsWriting) {
-      if (
-        conversation.current.scrollHeight - conversation.current.scrollTop <
-        350
-      ) {
-        conversation.current.scrollTop = conversation.current.scrollHeight;
-      }
-    }
-  }, [heIsWriting]);
+  const removeAttachment = () => {
+    setAttachment(null);
+    if (fileInput.current) fileInput.current.value = "";
+  };
 
   return (
     <div className="chat-window-container">
@@ -107,53 +222,79 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
             {friend_recipient.username} {heIsWriting ? "is writing..." : null}
           </div>
           <div>
-            <button onClick={() => closeChat(friend_recipient)}>
+            <button type="button" onClick={() => closeChat(friend_recipient)}>
               Close this chat
-            </button>
-            <button onClick={() => setMessages([])}>
-              Clear messages from UI
             </button>
           </div>
         </header>
-        <div className="conversation" ref={conversation}>
+        <div className="conversation" ref={conversation} aria-live="polite">
+          {loading && <div className="chat-info">Loading messages...</div>}
+          {!loading && messages.length === 0 && (
+            <div className="chat-info">No messages yet. Say hi!</div>
+          )}
           {messages.map((message, index) => (
             <Message
               key={message.id}
-              message_id={message.id}
-              sender_id={message.sender_id}
-              content={message.content}
-              image_url={message.image_url}
-              message_status={message.status}
-              messageArea={messageInput}
+              message={message}
+              userId={user?.id}
               isLastMessage={index === messages.length - 1}
+              messageArea={messageInput}
+              socket={socket}
             />
           ))}
           {heIsWriting && (
-            <div ref={isWritingDiv}>
-              <div className={"me-receiver-container"}>
-                <div className={"me-receiver is-writing"}>
-                  {friend_recipient.username} is writing...
-                </div>
+            <div className="me-receiver-container">
+              <div className="me-receiver is-writing">
+                {friend_recipient.username} is writing...
               </div>
             </div>
           )}
         </div>
+        {error && (
+          <div className="form-error chat-error" role="alert">
+            {error}
+          </div>
+        )}
         <div className="chat-input-container">
-          <form onSubmit={submitMessage} ref={formMessage}>
+          <form onSubmit={onSubmit}>
+            {attachment && (
+              <div className="attachment-preview">
+                <img src={attachment.dataUrl} alt="Attachment preview" />
+                <button type="button" onClick={removeAttachment}>
+                  Remove image
+                </button>
+              </div>
+            )}
             <textarea
               ref={messageInput}
               rows={3}
               className="chat-input"
               value={msgContent}
               onChange={(e) => setMsgContent(e.target.value)}
+              onKeyDown={onKeyDown}
               placeholder="Type message"
+              aria-label={`Message ${friend_recipient.username}`}
             />
-            <div className="send-message-button">
-              <div>
-                <a href="/" onClick={submitMessage}>
-                  <img src={sendIconButton} alt="send button" />
-                </a>
-              </div>
+            <div className="chat-input-actions">
+              <label className="attach-button" title="Attach an image">
+                <span aria-hidden="true">📎</span>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept={ALLOWED_IMAGE_TYPES.join(",")}
+                  onChange={handleFileChange}
+                  aria-label="Attach an image"
+                  hidden
+                />
+              </label>
+              <button
+                type="submit"
+                className="send-button"
+                aria-label="Send message"
+                disabled={!msgContent.trim() && !attachment}
+              >
+                <img src={sendIconButton} alt="" />
+              </button>
             </div>
           </form>
         </div>

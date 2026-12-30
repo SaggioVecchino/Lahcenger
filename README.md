@@ -1,0 +1,258 @@
+# 💬 Messaging App
+
+A real-time, full-stack chat app — React on the front, Flask + Socket.IO on the back. Add friends, send messages and images, and watch those little "read" ticks light up. ✨
+
+---
+
+## 🚀 Features
+
+- 🔐 **JWT auth** — signup, login, logout with token revocation (by `jti`)
+- 👥 **Friend system** — search users, send / accept / reject / cancel requests
+- ⚡ **Real-time messaging** — powered by Socket.IO, no refresh needed
+- ✅ **Message status** — `sent` → `received` → `read` on every message
+- ✍️ **Typing indicators** — see when your friend is writing
+- 🖼️ **Image sharing** — send pictures right in the chat (png / jpg / gif / webp, max 5 MB)
+- 🔔 **Live notifications** — sound alert for new messages when the tab is in the background
+- 📱 **Multi-device** — same account, multiple sessions, all in sync
+- 🛡️ **Hardened by default** — fail-fast secret, CORS allow-list, signed image URLs, upload validation, rate limiting
+- 🐳 **Docker-ready** — gunicorn backend + nginx frontend, built via multi-stage Dockerfiles
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | What's inside |
+|---|---|
+| 🎨 Frontend | React 19, React Router 7, Socket.IO Client |
+| 🐍 Backend | Flask 3, Flask-SocketIO (threading mode), Flask-SQLAlchemy, Flask-Migrate |
+| 🗄️ Database | SQLite (via SQLAlchemy) |
+| 🔑 Security | PyJWT, bcrypt, itsdangerous (signed upload URLs) |
+| 📦 Deploy | Docker Compose, Gunicorn, nginx |
+
+---
+
+## 📁 Project Structure
+
+```
+messaging_app/
+├── 🐳 docker-compose.yml
+├── 📝 .example.env
+├── 🐍 backend/
+│   ├── app.py            # app factory, gunicorn entrypoint (`app:app`)
+│   ├── config.py         # env-driven config + SECRET_KEY validation
+│   ├── extensions.py     # db, migrate, socketio
+│   ├── models.py         # User, RevokedToken, FriendRequest, Friendship, Message
+│   ├── security.py       # bcrypt, JWT, auth decorators, signed upload URLs
+│   ├── utils.py          # validation, image inspection, rate limiter
+│   ├── sockets.py        # Socket.IO event handlers
+│   ├── routes/           # auth.py, friends.py, messages.py blueprints
+│   ├── tests/            # pytest suite
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── requirements-dev.txt
+└── ⚛️ frontend/
+    ├── Dockerfile
+    ├── nginx.conf
+    ├── package.json
+    ├── public/
+    └── src/
+        ├── components/   # Chats, ChatWindow, Message, FriendSearch, Requests...
+        ├── contexts/     # AuthContext, SocketContext
+        ├── hooks/        # useCurrentlyWriting, useNotification, useClickOutside
+        ├── pages/        # Login, Signup, Dashboard
+        ├── services/     # constants & utils
+        └── styles/
+```
+
+---
+
+## ⚙️ Setup
+
+### 1️⃣ Environment
+
+Copy the example file and fill it in:
+
+```bash
+cp .example.env .env
+```
+
+Generate a strong secret (required — the app refuses to start without one):
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+| Variable | What it does |
+|---|---|
+| `SECRET_KEY` | 🔒 **Required.** JWT signing key and upload-URL signing key (min 16 chars) |
+| `REACT_APP_BACKEND_URI` | Where the frontend finds the backend (e.g. `http://localhost:5000`) |
+| `FRONTEND_PORT` | Host port for the nginx-served React build (compose, default `3000`) |
+| `BACKEND_PORT` | Host port for the Flask API (compose, default `5000`) |
+| `CORS_ORIGINS` | Comma-separated origins allowed to call the backend (default `http://localhost:3000,http://127.0.0.1:3000`) |
+| `JWT_EXP_DELTA_SECONDS` | Token lifetime (optional, default 7 days) |
+| `UPLOAD_URL_MAX_AGE` | Lifetime of signed image URLs in seconds (optional, default 24 h) |
+| `MAX_IMAGE_BYTES` | Max decoded image size (optional, default 5 MB) |
+| `MAX_MESSAGE_LENGTH` | Max message length (optional, default 5000) |
+
+### 2️⃣ Run with Docker 🐳 (easiest)
+
+```bash
+docker compose up --build
+```
+
+Frontend → `http://localhost:3000` · Backend → `http://localhost:5000`
+
+Compose builds a gunicorn image for the backend (with `/health` healthcheck) and an nginx image for the frontend, waits for the backend to be healthy, and stores the SQLite DB + uploads in the `backend_data` volume.
+
+### 3️⃣ Run manually 🛠️
+
+**Backend:**
+
+```bash
+cd backend
+python -m venv venv
+source venv/bin/activate      # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+
+# PowerShell:        $env:SECRET_KEY = "paste-a-long-random-secret"
+# bash / zsh:        export SECRET_KEY="paste-a-long-random-secret"
+python app.py                 # 👉 http://localhost:5000 (dev server)
+```
+
+**Frontend:**
+
+```bash
+cd frontend
+npm install
+npm start                     # 👉 http://localhost:3000
+```
+
+---
+
+## 🧪 Tests
+
+```bash
+# Backend (pytest, uses a throwaway DB/uploads dir)
+cd backend
+pip install -r requirements-dev.txt
+pytest
+
+# Frontend (Jest + React Testing Library)
+cd frontend
+CI=true npm test -- --watchAll=false
+```
+
+---
+
+## 📜 Frontend Scripts
+
+| Command | Does what |
+|---|---|
+| `npm start` / `npm run dev` | 🔥 Dev server with hot reload |
+| `npm run build` | 📦 Production build |
+| `npm run serve` | 🌍 Serve the production build locally |
+| `npm test` | 🧪 Run tests |
+
+---
+
+## 🔌 API Reference
+
+All 🔒 endpoints expect `Authorization: Bearer <token>` and return JSON.
+
+### 🔐 Auth
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/signup` | Create an account (username 3–20 chars `[A-Za-z0-9_.-]`, password 8+ with letters & digits) |
+| `POST` | `/login` | Get a JWT token (+ `user_id`, `username`) |
+| `POST` | `/logout` | Revoke the current token 🔒 |
+| `GET` | `/check_token` | Is my token still good? 🔒 |
+| `GET` | `/health` | Liveness probe |
+
+### 👥 Users & Friends 🔒
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/users/search?q=` | Find people (literal match, max 50, excludes yourself) |
+| `POST` | `/friends/send_request` | Send a friend request (`409` if already friends / pending / reverse pending) |
+| `GET` | `/friends/list` | Your friends |
+| `GET` | `/friends/incoming_requests` | Requests waiting on you |
+| `GET` | `/friends/sent_requests` | Requests you sent |
+| `POST` | `/friends/respond` | Accept or reject a pending request ✅❌ |
+| `POST` | `/friends/cancel_request` | Cancel a pending sent request 🙈 |
+
+### 💌 Messages 🔒
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/messages/history/<user_id>?limit=200&before=<ISO>` | Conversation history (friends only, max 500 per page, newest-first window returned oldest→newest) |
+| `GET` | `/uploads/<filename>?token=<signed>` | Fetch a shared image (short-lived signed URL, no header needed) |
+
+Errors use appropriate status codes: `400` validation, `401` auth, `403` not friends, `404` missing, `409` conflict, `429` rate limited.
+
+---
+
+## 🛰️ Socket.IO Events
+
+Connect with the JWT in the Socket.IO **auth payload** (not the URL):
+
+```js
+io(BACKEND_URI, { auth: { token } });
+```
+
+### 📤 Client → Server
+
+| Event | Payload |
+|---|---|
+| `send_message` | `{ recipient_id, content?, image_b64?, filename? }` |
+| `i_received_message` | `{ message_id }` |
+| `i_read_message` | `{ message_id }` |
+| `i_am_writing` | `{ recipient_id }` |
+| `i_stopped_writing` | `{ recipient_id }` |
+
+### 📥 Server → Client
+
+| Event | Meaning |
+|---|---|
+| `connected` | 🤝 Handshake OK |
+| `new_message` | 💬 New message (echoed to sender for multi-device sync) |
+| `he_received_message` | ✅ Delivered — `{ message_id, created_at }` |
+| `he_read_message` | 👀 Seen — `{ message_id, created_at }` |
+| `he_is_writing` / `he_stopped_writing` | ✍️ Typing status |
+| `new_request` | 🔔 New friend request |
+| `request_accepted` / `request_rejected` / `request_canceled` | 📣 Request updates |
+| `error` | ⚠️ Something went wrong (send errors include `recipient_id`) |
+
+---
+
+## 🗃️ Data Models
+
+| Model | Holds |
+|---|---|
+| 👤 `User` | id, username, bcrypt password hash, created_at |
+| 🚫 `RevokedToken` | jti, revoked_at — killed tokens stay dead (expired entries are pruned) |
+| 📨 `FriendRequest` | from/to user, status, timestamps |
+| 🤝 `Friendship` | bidirectional friend links (unique `(user_id, friend_id)`) |
+| 💬 `Message` | sender, recipient, content, image_path, status |
+
+---
+
+## 🔐 Security Notes
+
+- 🧂 Passwords hashed with **bcrypt**; login equalises timing for unknown users
+- 📏 Password rules: min **8 characters**, letters **and** numbers (enforced server-side)
+- ⏳ JWTs expire after **7 days**; logout revokes the token by `jti` — live sockets are cut off too
+- 🚪 Users join private Socket.IO rooms (`user_<id>`) so events only reach the right person
+- 🌐 **CORS allow-list** (`CORS_ORIGINS`) for both HTTP and Socket.IO
+- 🖼️ Uploads are **validated by magic bytes** (png/jpg/gif/webp), size-capped, stored with a server-chosen extension, and served via **signed, expiring URLs** with `nosniff`
+- 🚦 **Rate limits** on login, signup, search and socket messaging
+- 🔐 No default secret — the app **fails fast** if `SECRET_KEY` is missing or too short
+
+### ⚠️ Scaling notes
+
+- Run **one backend worker** as configured: Socket.IO rooms and the rate limiter live in process memory. To scale horizontally, add a message queue (e.g. Redis) for Socket.IO and move rate limiting to a shared store.
+- The JWT is stored in `localStorage` (simple, but XSS-exposed); for higher-assurance deployments prefer an httpOnly cookie.
+
+---
+
+Happy chatting! 🎊

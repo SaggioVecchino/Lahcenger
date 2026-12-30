@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import useClickOutside from "../hooks/useClickOutside";
 import { ResultPersonSearch } from "./ResultPersonSearch";
 import { API_USERS_SEARCH } from "../services/constants";
-import { useSocket } from "../contexts/SocketContext";
 
 export default function FriendSearch({
   alreadyRequested,
@@ -13,98 +12,65 @@ export default function FriendSearch({
   cancelRequest,
   acceptRequest,
   rejectRequest,
-  onAcceptedSentRequest,
-  onRejectedSentRequest,
-  onCanceledRequest,
-  onReceivedRequest,
 }) {
   const { apiFetch } = useAuth();
-  const { socket } = useSocket();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resultsCleared, setResultsCleared] = useState(true);
-  const [results, setResults] = useState([]);
+  const [results, setResults] = useState(null);
+  const [error, setError] = useState(null);
   const [keepFocus, setKeepFocus] = useState(false);
-  const searchRef = useClickOutside(() => clearSearchResults(), keepFocus);
 
-  const clearSearchResults = () => {
-    searchRef.current[1].style.visibility = "hidden";
-    setResultsCleared(true);
-    setKeepFocus(false);
-    setResults([]);
+  const clearSearchResults = useCallback(() => {
+    setResults(null);
     setQuery("");
-  };
-
-  const socketHandlers = [
-    { event: "request_accepted", handler: onAcceptedSentRequest },
-    { event: "request_rejected", handler: onRejectedSentRequest },
-    { event: "request_canceled", handler: onCanceledRequest },
-    { event: "new_request", handler: onReceivedRequest },
-  ];
-
-  useEffect(() => {
-    searchRef.current[1].style.visibility = "hidden";
-    searchRef.current[0].addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        clearSearchResults();
-      }
-    });
+    setError(null);
+    setKeepFocus(false);
   }, []);
 
-  useEffect(() => {
-    if (socket != null) {
-      socketHandlers.forEach(({ event, handler }) => socket.on(event, handler));
-      return () =>
-        socketHandlers.forEach(({ event, handler }) =>
-          socket.off(event, handler)
-        );
-    }
-  });
+  const containerRef = useClickOutside(clearSearchResults, keepFocus);
 
-  const searchForFriend = async (query) => {
-    if (loading) return;
+  const searchForFriend = async (rawQuery) => {
+    const q = rawQuery.trim();
+    if (!q || loading) return;
     setLoading(true);
-    searchRef.current[1].style.visibility = "visible";
+    setError(null);
     try {
       const res = await apiFetch(
-        `${API_USERS_SEARCH}${new URLSearchParams({
-          q: query,
-        }).toString()}`
+        `${API_USERS_SEARCH}${new URLSearchParams({ q }).toString()}`
       );
-      setResults(res);
-    } catch (error) { }
-    setResultsCleared(false);
-    setLoading(false);
+      setResults(Array.isArray(res) ? res : []);
+    } catch (err) {
+      setError(err.message || "Search failed");
+      setResults(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const helperRender = (other_user) => {
-    if (alreadyFriends.map((friend) => friend.id).includes(other_user.id)) {
+    if (alreadyFriends.some((friend) => friend.id === other_user.id)) {
       return <ResultPersonSearch user={other_user} isFriend={true} />;
     }
-    if (alreadyRequested.map((req) => req.to_user_id).includes(other_user.id)) {
-      const r = alreadyRequested.filter(
-        (req) => req.to_user_id === other_user.id
-      )[0];
+    const sentRequest = alreadyRequested.find(
+      (req) => req.to_user_id === other_user.id
+    );
+    if (sentRequest) {
       return (
         <ResultPersonSearch
           user={other_user}
-          sentRequest={r}
+          sentRequest={sentRequest}
           cancelRequest={cancelRequest}
         />
       );
     }
-    if (
-      alreadyReceivedRequests
-        .map((req) => req.from_user_id)
-        .includes(other_user.id)
-    ) {
-      const r = alreadyReceivedRequests.filter(
-        (r) => r.from_user_id === other_user.id
-      )[0];
+    const receivedRequest = alreadyReceivedRequests.find(
+      (req) => req.from_user_id === other_user.id
+    );
+    if (receivedRequest) {
       return (
         <ResultPersonSearch
           user={other_user}
-          recivedRequestRequest={r}
+          receivedRequest={receivedRequest}
           acceptRequest={acceptRequest}
           rejectRequest={rejectRequest}
         />
@@ -113,8 +79,10 @@ export default function FriendSearch({
     return <ResultPersonSearch user={other_user} addFriend={addFriend} />;
   };
 
+  const showPanel = loading || error !== null || results !== null;
+
   return (
-    <div>
+    <div ref={containerRef}>
       <form
         className="form-search"
         onSubmit={async (e) => {
@@ -128,43 +96,42 @@ export default function FriendSearch({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setKeepFocus(true)}
-          placeholder="Friend username"
-          className={keepFocus ? "forced-focus" : null}
-          ref={(el) => {
-            searchRef.current[0] = el;
+          onKeyDown={(e) => {
+            if (e.key === "Escape") clearSearchResults();
           }}
+          placeholder="Friend username"
+          aria-label="Search users by username"
+          className={keepFocus ? "forced-focus" : undefined}
         />
       </form>
 
       <div className="results-search">
-        <div
-          ref={(el) => {
-            searchRef.current[1] = el;
-          }}
-        >
-          {loading ? (
-            <>Please wait...</>
-          ) : (
-            !resultsCleared && (
+        {showPanel && (
+          <div>
+            {loading && <>Please wait...</>}
+            {!loading && error !== null && (
+              <div className="form-error" role="alert">
+                {error}
+              </div>
+            )}
+            {!loading && error === null && results !== null && (
               <>
-                <button onClick={clearSearchResults} disabled={loading}>
+                <button type="button" onClick={clearSearchResults}>
                   Clear results
                 </button>
                 {results.length === 0 ? (
                   <div>No results found</div>
                 ) : (
-                  <>
-                    {results.map((other_user) => (
-                      <div key={other_user.id} style={{ padding: 2 }}>
-                        {helperRender(other_user)}
-                      </div>
-                    ))}
-                  </>
+                  results.map((other_user) => (
+                    <div key={other_user.id} style={{ padding: 2 }}>
+                      {helperRender(other_user)}
+                    </div>
+                  ))
                 )}
               </>
-            )
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

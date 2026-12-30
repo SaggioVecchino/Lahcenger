@@ -1,6 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
-import useProtectedRoute from "../hooks/useProtectedRoute";
 import {
   ACCEPT_REQUEST,
   API_FRIENDS_CANCEL_REQUEST,
@@ -17,311 +16,332 @@ import Chats from "../components/Chats";
 import "../styles/dashboard.css";
 import { useSocket } from "../contexts/SocketContext";
 
+const mapIncomingRequest = (e) => ({
+  request_id: e.request_id,
+  from_user_id: e.from_user_id,
+  from_username: e.from_username,
+});
+
+const mapSentRequest = (e) => ({
+  request_id: e.request_id,
+  to_user_id: e.to_user_id,
+  to_username: e.to_username,
+});
+
+const addFriendOnce = (prev, friend) =>
+  prev.some((f) => f.id === friend.id) ? prev : [...prev, friend];
+
 export default function Dashboard() {
-  useProtectedRoute();
   const { user, logout, apiFetch } = useAuth();
-  const { socket } = useSocket();
+  const { socket, socketError } = useSocket();
+  const userId = user?.id;
   const [friends, setFriends] = useState([]);
   const [requests, setRequests] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
   const [selectedFriends, setSelectedFriends] = useState([]);
+  const [loadError, setLoadError] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
 
+  // Latest-value refs let the socket handlers stay subscribed once while
+  // still reading current state (no listener churn on every state change).
+  const requestsRef = useRef(requests);
+  const sentRequestsRef = useRef(sentRequests);
   useEffect(() => {
-    if (user != null && socket != null && socket !== "") {
-      const handler = ({ sender_id, recipient_id, sender_username }) => {
-        if (sender_id === user.id || recipient_id !== user.id) return;
-        if (
-          selectedFriends.map((other_user) => other_user.id).includes(sender_id)
-        )
-          return;
+    requestsRef.current = requests;
+  }, [requests]);
+  useEffect(() => {
+    sentRequestsRef.current = sentRequests;
+  }, [sentRequests]);
 
-        setSelectedFriends([
-          ...selectedFriends,
-          { id: sender_id, username: sender_username },
-        ]);
-      };
-      socket.on("new_message", handler);
+  // Initial load of friends and requests.
+  useEffect(() => {
+    if (!userId) return undefined;
+    let ignore = false;
+    setLoadError(null);
+    Promise.allSettled([
+      apiFetch(API_FRIENDS_LIST),
+      apiFetch(API_FRIENDS_INCOMING_REQUESTS),
+      apiFetch(API_FRIENDS_SENT_REQUESTS),
+    ]).then(([friendsRes, incomingRes, sentRes]) => {
+      if (ignore) return;
+      const failures = [];
+      if (friendsRes.status === "fulfilled") {
+        const value = friendsRes.value;
+        setFriends(Array.isArray(value) ? value : []);
+      } else {
+        failures.push("friends list");
+      }
+      if (incomingRes.status === "fulfilled") {
+        const value = incomingRes.value;
+        setRequests(Array.isArray(value) ? value.map(mapIncomingRequest) : []);
+      } else {
+        failures.push("incoming requests");
+      }
+      if (sentRes.status === "fulfilled") {
+        const value = sentRes.value;
+        setSentRequests(
+          Array.isArray(value) ? value.map(mapSentRequest) : []
+        );
+      } else {
+        failures.push("sent requests");
+      }
+      if (failures.length > 0) {
+        setLoadError(`Could not load: ${failures.join(", ")}.`);
+      }
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [userId, apiFetch, reloadKey]);
 
-      return () => {
-        socket.off("new_message", handler);
-      };
-    }
-  }, [socket, user, selectedFriends, setSelectedFriends]);
-
-  const openFriendChat = useCallback(
-    (friend) => {
-      if (!selectedFriends.map((friend) => friend.id).includes(friend.id))
-        setSelectedFriends([...selectedFriends, friend]);
-    },
-    [selectedFriends]
-  );
+  const openFriendChat = useCallback((friend) => {
+    setSelectedFriends((prev) =>
+      prev.some((f) => f.id === friend.id) ? prev : [...prev, friend]
+    );
+  }, []);
 
   const closeFriendChat = useCallback((friend) => {
     setSelectedFriends((prev) => prev.filter((e) => e.id !== friend.id));
   }, []);
 
-  useEffect(() => {
-    let ignore = false;
-    if (user != null) {
-      if (!ignore) {
-        apiFetch(`${API_FRIENDS_LIST}`)
-          .then((res) => (res ? res : []))
-          .then((res) => {
-            if (!ignore) setFriends(res);
-          });
-
-        apiFetch(`${API_FRIENDS_INCOMING_REQUESTS}`)
-          .then((res) => (res ? res : []))
-          .then((res) =>
-            res.map((e) => ({
-              request_id: e.request_id,
-              from_user_id: e.from_user_id,
-              from_username: e.from_username,
-            }))
-          )
-          .then((res) => {
-            if (!ignore) setRequests(res);
-          });
-
-        apiFetch(`${API_FRIENDS_SENT_REQUESTS}`)
-          .then((res) => (res ? res : []))
-          .then((res) =>
-            res.map((e) => ({
-              request_id: e.request_id,
-              to_user_id: e.to_user_id,
-              to_username: e.to_username,
-            }))
-          )
-          .then((res) => {
-            if (!ignore) setSentRequests(res);
-          });
-      }
-    }
-    return () => {
-      ignore = true;
-    };
-  }, [user, apiFetch]);
-
   const addFriend = useCallback(
-    (other_user) => {
-      apiFetch(`${API_FRIENDS_SEND_REQUEST}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to_user_id: other_user.id }),
-      }).then((res) => {
-        if (
-          !sentRequests.map((req) => req.request_id).includes(res.request_id)
-        ) {
-          setSentRequests([
-            ...sentRequests,
-            {
-              request_id: res.request_id,
-              to_user_id: other_user.id,
-              to_username: other_user.username,
-            },
-          ]);
+    async (otherUser) => {
+      setActionError(null);
+      try {
+        const res = await apiFetch(API_FRIENDS_SEND_REQUEST, {
+          method: "POST",
+          body: JSON.stringify({ to_user_id: otherUser.id }),
+        });
+        if (res?.request_id) {
+          setSentRequests((prev) =>
+            prev.some((r) => r.request_id === res.request_id)
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    request_id: res.request_id,
+                    to_user_id: otherUser.id,
+                    to_username: otherUser.username,
+                  },
+                ]
+          );
         }
-      });
+      } catch (err) {
+        setActionError(err.message || "Could not send the friend request.");
+      }
     },
-    [apiFetch, sentRequests, setSentRequests]
+    [apiFetch]
   );
 
   const cancelRequest = useCallback(
-    (r) => {
-      apiFetch(`${API_FRIENDS_CANCEL_REQUEST}`, {
-        method: "POST",
-        body: JSON.stringify({ request_id: r.request_id }),
-      }).then(
-        //no need to verify because it's a filter
+    async (r) => {
+      setActionError(null);
+      try {
+        await apiFetch(API_FRIENDS_CANCEL_REQUEST, {
+          method: "POST",
+          body: JSON.stringify({ request_id: r.request_id }),
+        });
         setSentRequests((prev) =>
           prev.filter((req) => req.request_id !== r.request_id)
-        )
-      );
+        );
+      } catch (err) {
+        setActionError(err.message || "Could not cancel the friend request.");
+      }
     },
-    [apiFetch, setSentRequests]
+    [apiFetch]
   );
 
   const respondRequest = useCallback(
-    (r, action) => {
+    async (r, action) => {
       if (![ACCEPT_REQUEST, REJECT_REQUEST].includes(action)) {
         return;
       }
-
-      apiFetch(`${API_FRIENDS_RESPOND}`, {
-        method: "POST",
-        body: JSON.stringify({ request_id: r.request_id, action: action }),
-      }).then((res) => {
+      setActionError(null);
+      try {
+        await apiFetch(API_FRIENDS_RESPOND, {
+          method: "POST",
+          body: JSON.stringify({ request_id: r.request_id, action }),
+        });
         if (action === ACCEPT_REQUEST) {
-          if (
-            !friends.map((other_user) => other_user.id).includes(r.from_user_id)
-          ) {
-            setFriends([
-              ...friends,
-              { id: r.from_user_id, username: r.from_username },
-            ]);
-            setRequests((prev) =>
-              prev.filter((req) => req.request_id !== r.request_id)
-            );
-          }
-        } else {
-          //REJECT_REQUEST
-          setRequests((prev) =>
-            prev.filter((req) => req.request_id !== r.request_id)
+          setFriends((prev) =>
+            addFriendOnce(prev, {
+              id: r.from_user_id,
+              username: r.from_username,
+            })
           );
         }
-      });
-    },
-    [friends, setFriends, setRequests, apiFetch]
-  );
-
-  const handleRespondedSentRequestEvent = useCallback(
-    (payload, action) => {
-      // action: 'accept', 'reject'
-      const { request_id, responder_id } = payload;
-
-      if (responder_id !== user.id) {
-        if (action === ACCEPT_REQUEST) {
-          const tmp = sentRequests.filter(
-            (req) => req.request_id === request_id
-          );
-          if (tmp.length === 0) return;
-          setSentRequests((prev) =>
-            prev.filter((req) => req.request_id !== request_id)
-          );
-          const req = tmp[0];
-          setFriends((prev) => [
-            ...prev,
-            { id: req.to_user_id, username: req.to_username },
-          ]);
-        } else {
-          // 'reject'
-          setSentRequests((prev) =>
-            prev.filter((req) => req.request_id !== request_id)
-          );
-        }
-      } else {
-        if (requests.map((r) => r.request_id).includes(request_id)) {
-          if (action === ACCEPT_REQUEST) {
-            const tmp = requests.filter((req) => req.request_id === request_id);
-            if (tmp.length === 0) return;
-            setRequests((prev) =>
-              prev.filter((req) => req.request_id !== request_id)
-            );
-            const req = tmp[0];
-            setFriends([
-              ...friends,
-              { id: req.from_user_id, username: req.from_username },
-            ]);
-          } else {
-            // 'reject'
-            setRequests((prev) =>
-              prev.filter((req) => req.request_id !== request_id)
-            );
-          }
-        }
-      }
-    },
-    [user, requests, sentRequests, friends, setFriends, setSentRequests]
-  );
-
-  const handleCanceledRequestEvent = useCallback(
-    (payload) => {
-      const { request_id, canceler_id } = payload;
-      if (canceler_id !== user.id) {
         setRequests((prev) =>
-          prev.filter((req) => req.request_id !== request_id)
+          prev.filter((req) => req.request_id !== r.request_id)
         );
-      } else {
-        //no need to check because it's a filter
-        setSentRequests((prev) =>
-          prev.filter((req) => req.request_id !== request_id)
-        );
+      } catch (err) {
+        setActionError(err.message || "Could not respond to the request.");
       }
     },
-    [user, setRequests, setSentRequests]
+    [apiFetch]
   );
 
-  const handleReceivedRequestEvent = useCallback(
-    (payload) => {
+  // Friend request realtime events (subscribed once per socket/user).
+  useEffect(() => {
+    if (!socket || !userId) return undefined;
+
+    const handleResponse = (action) => (payload) => {
+      const { request_id, responder_id } = payload || {};
+      if (!request_id) return;
+      if (responder_id !== userId) {
+        const req = sentRequestsRef.current.find(
+          (r) => r.request_id === request_id
+        );
+        setSentRequests((prev) =>
+          prev.filter((r) => r.request_id !== request_id)
+        );
+        if (action === ACCEPT_REQUEST && req) {
+          setFriends((prev) =>
+            addFriendOnce(prev, {
+              id: req.to_user_id,
+              username: req.to_username,
+            })
+          );
+        }
+      } else {
+        const req = requestsRef.current.find(
+          (r) => r.request_id === request_id
+        );
+        setRequests((prev) =>
+          prev.filter((r) => r.request_id !== request_id)
+        );
+        if (action === ACCEPT_REQUEST && req) {
+          setFriends((prev) =>
+            addFriendOnce(prev, {
+              id: req.from_user_id,
+              username: req.from_username,
+            })
+          );
+        }
+      }
+    };
+
+    const onRequestAccepted = handleResponse(ACCEPT_REQUEST);
+    const onRequestRejected = handleResponse(REJECT_REQUEST);
+    const onRequestCanceled = (payload) => {
+      const { request_id, canceler_id } = payload || {};
+      if (!request_id) return;
+      if (canceler_id !== userId) {
+        setRequests((prev) =>
+          prev.filter((r) => r.request_id !== request_id)
+        );
+      } else {
+        setSentRequests((prev) =>
+          prev.filter((r) => r.request_id !== request_id)
+        );
+      }
+    };
+    const onNewRequest = (payload) => {
       const {
         request_id,
         from_user_id,
         from_username,
         to_user_id,
         to_username,
-      } = payload;
-      if (user.id !== from_user_id) {
-        if (requests.map((e) => e.request_id).includes(request_id)) return;
-        setRequests((prev) => [
-          ...prev,
-          { request_id, from_user_id, from_username },
-        ]);
+      } = payload || {};
+      if (!request_id) return;
+      if (userId !== from_user_id) {
+        setRequests((prev) =>
+          prev.some((r) => r.request_id === request_id)
+            ? prev
+            : [...prev, { request_id, from_user_id, from_username }]
+        );
       } else {
-        if (sentRequests.map((e) => e.request_id).includes(request_id)) return;
-
-        setSentRequests([
-          ...sentRequests,
-          {
-            request_id: request_id,
-            to_user_id: to_user_id,
-            to_username: to_username,
-          },
-        ]);
+        setSentRequests((prev) =>
+          prev.some((r) => r.request_id === request_id)
+            ? prev
+            : [...prev, { request_id, to_user_id, to_username }]
+        );
       }
-    },
-    [user, requests, setRequests, sentRequests]
-  );
+    };
+
+    socket.on("request_accepted", onRequestAccepted);
+    socket.on("request_rejected", onRequestRejected);
+    socket.on("request_canceled", onRequestCanceled);
+    socket.on("new_request", onNewRequest);
+    return () => {
+      socket.off("request_accepted", onRequestAccepted);
+      socket.off("request_rejected", onRequestRejected);
+      socket.off("request_canceled", onRequestCanceled);
+      socket.off("new_request", onNewRequest);
+    };
+  }, [socket, userId]);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    await logout();
+  };
+
+  if (!user) return null;
 
   return (
-    user?.id && (
-      <div>
-        <header>
-          <FriendSearch
-            alreadyReceivedRequests={requests}
-            alreadyFriends={friends}
-            alreadyRequested={sentRequests}
-            addFriend={addFriend}
-            acceptRequest={(r) => respondRequest(r, ACCEPT_REQUEST)}
-            rejectRequest={(r) => respondRequest(r, REJECT_REQUEST)}
-            cancelRequest={cancelRequest}
-            onAcceptedSentRequest={(payload) =>
-              handleRespondedSentRequestEvent(payload, ACCEPT_REQUEST)
-            }
-            onRejectedSentRequest={(payload) =>
-              handleRespondedSentRequestEvent(payload, REJECT_REQUEST)
-            }
-            onCanceledRequest={handleCanceledRequestEvent}
-            onReceivedRequest={handleReceivedRequestEvent}
-          />
-          <div className="logout-btn">
-            <a href="/" onClick={logout}>
-              👋 Logout
-            </a>
-          </div>
-        </header>
-
-        <div className="header-container">
-          <div>
-            <h2>{user.username}</h2>
-          </div>
-        </div>
-        <Requests
-          sentRequests={sentRequests}
-          incomingRequests={requests}
-          respondRequest={respondRequest}
+    <div>
+      <header>
+        <FriendSearch
+          alreadyReceivedRequests={requests}
+          alreadyFriends={friends}
+          alreadyRequested={sentRequests}
+          addFriend={addFriend}
+          acceptRequest={(r) => respondRequest(r, ACCEPT_REQUEST)}
+          rejectRequest={(r) => respondRequest(r, REJECT_REQUEST)}
           cancelRequest={cancelRequest}
         />
+        <div className="logout-btn">
+          <button type="button" onClick={handleLogout} disabled={loggingOut}>
+            👋 Logout
+          </button>
+        </div>
+      </header>
 
-        <Chats
-          friends={friends}
-          selectedFriends={selectedFriends}
-          openFriendChat={openFriendChat}
-          closeFriendChat={closeFriendChat}
-        />
-        {/* <h1>
-          <a href="/test">Go to test page</a>
-        </h1> */}
+      {(loadError || actionError || socketError) && (
+        <div className="error-banner" role="alert">
+          {loadError && (
+            <div>
+              {loadError}{" "}
+              <button
+                type="button"
+                onClick={() => setReloadKey((key) => key + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {actionError && (
+            <div>
+              {actionError}{" "}
+              <button type="button" onClick={() => setActionError(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
+          {socketError && <div>Realtime connection issue: {socketError}</div>}
+        </div>
+      )}
+
+      <div className="header-container">
+        <div>
+          <h2>{user.username}</h2>
+        </div>
       </div>
-    )
+      <Requests
+        sentRequests={sentRequests}
+        incomingRequests={requests}
+        respondRequest={respondRequest}
+        cancelRequest={cancelRequest}
+      />
+
+      <Chats
+        friends={friends}
+        selectedFriends={selectedFriends}
+        openFriendChat={openFriendChat}
+        closeFriendChat={closeFriendChat}
+      />
+    </div>
   );
 }

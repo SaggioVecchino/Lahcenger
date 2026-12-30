@@ -121,3 +121,25 @@
   color: white;
   background: #000000;
 }
+
+.form-error {
+  color: #b00020;
+  font-size: 14px;
+}
+
+.login-signup .form-error {
+  color: #ffe0e0;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  margin: 4px auto;
+  max-width: 220px;
+  text-align: center;
+}
+
+.login-signup button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}

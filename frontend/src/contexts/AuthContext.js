@@ -1,145 +1,185 @@
 import {
   createContext,
-  useContext,
-  useState,
-  useEffect,
   useCallback,
+  useContext,
+  useEffect,
+  useState,
 } from "react";
 import {
-  LOCAL_STORAGE_NAME,
-  API_LOGOUT,
-  API_LOGIN,
   API_CHECK_TOKEN,
+  API_LOGIN,
+  API_LOGOUT,
+  LOCAL_STORAGE_NAME,
 } from "../services/constants";
 import {
   extractTokenFromSession,
   extractUserFromSession,
 } from "../services/utils";
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
+
+async function parseJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
 
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(extractTokenFromSession);
   const [user, setUser] = useState(extractUserFromSession);
 
-  useEffect(() => {
-    if (token != null && token !== "") {
-      apiFetch(`${API_CHECK_TOKEN}`, undefined, undefined, false)
-        .then((res) => {
-          if (res.status !== 200) {
-            deleteSessionInfos();
-          }
-        })
-        .catch((err) => console.log(err));
-    }
-  }, []);
-
-  const forceUpdateInfos = useCallback(() => {
-    setUser(extractUserFromSession());
+  const syncFromSession = useCallback(() => {
     setToken(extractTokenFromSession());
+    setUser(extractUserFromSession());
   }, []);
 
-  const checkConflict = useCallback(() => {
-    const currentConnectedUser = extractUserFromSession();
-    if (currentConnectedUser == null && user != null) return true;
-    return currentConnectedUser != null && currentConnectedUser.id !== user?.id;
-  }, [user]);
+  const clearSession = useCallback(() => {
+    localStorage.removeItem(LOCAL_STORAGE_NAME);
+    setToken("");
+    setUser(null);
+  }, []);
 
-  const resolveIfConflict = useCallback(() => {
-    if (checkConflict()) {
-      alert("conflict detected, will force update");
-      forceUpdateInfos();
-      return true;
-    }
-    return false;
-  }, [checkConflict, forceUpdateInfos]);
+  // Keep tabs in sync: logging in or out in another tab updates this one.
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === null || event.key === LOCAL_STORAGE_NAME) {
+        syncFromSession();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [syncFromSession]);
 
-  const deleteSessionInfos = useCallback(() => {
-    if (!resolveIfConflict()) {
-      localStorage.removeItem(LOCAL_STORAGE_NAME);
-      setUser(null);
-      setToken("");
-    }
-  }, [resolveIfConflict]);
+  // Validate a stored token once at startup.
+  useEffect(() => {
+    const storedToken = extractTokenFromSession();
+    if (!storedToken) return undefined;
+    let cancelled = false;
+    fetch(API_CHECK_TOKEN, {
+      headers: { Authorization: `Bearer ${storedToken}` },
+    })
+      .then((res) => {
+        if (!cancelled && res.status === 401) clearSession();
+      })
+      .catch(() => {
+        // Network failure: keep the session, the user can retry.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession]);
 
-  const setSessionInfos = ({ token, id, username }) => {
-    if (token == null || token === "") return;
+  const setSessionInfos = useCallback(({ token: newToken, id, username }) => {
+    if (!newToken) return;
     localStorage.setItem(
       LOCAL_STORAGE_NAME,
-      JSON.stringify({ token, id, username })
+      JSON.stringify({ token: newToken, id, username })
     );
-    setToken(token);
+    setToken(newToken);
     setUser({ id, username });
-  };
+  }, []);
 
-  const login = async (username, password) => {
-    if (resolveIfConflict()) {
-      alert("A session is already open");
-      return { success: true, message: "A session is already open" };
-    }
-    const res = await fetch(`${API_LOGIN}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    const data = await res.json();
-    if (data.token) {
+  const login = useCallback(
+    async (username, password) => {
+      let res;
+      try {
+        res = await fetch(API_LOGIN, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+      } catch {
+        return {
+          success: false,
+          message: "Cannot reach the server. Please try again.",
+        };
+      }
+      const data = await parseJson(res);
+      if (!res.ok || !data?.token) {
+        return {
+          success: false,
+          message: data?.message || "Login failed",
+        };
+      }
       setSessionInfos({
         token: data.token,
         id: data.user_id,
-        username,
+        username: data.username || username,
       });
       return { success: true, message: null };
-    } else {
-      return { success: false, message: data.message || "Login failed" };
-    }
-  };
-
-  const apiFetch = useCallback(
-    async (url, opts = {}, forcedToken = null, jsonify = true) => {
-      if (!resolveIfConflict()) {
-        if (forcedToken == null) forcedToken = token;
-        if (forcedToken == null || forcedToken === "") return;
-        if (url !== `${API_LOGOUT}` && user == null) return;
-        try {
-          let res = await fetch(url, {
-            ...opts,
-            headers: {
-              ...(opts.headers || {}),
-              Authorization: "Bearer " + forcedToken,
-              "Content-Type": "application/json",
-            },
-          });
-          if ([401, 403].includes(res.status)) {
-            if (jsonify) res = await res.json();
-            return res;
-          }
-          if (jsonify) res = await res.json();
-          return res;
-        } catch (error) { }
-      }
     },
-    [resolveIfConflict, token, user]
+    [setSessionInfos]
+  );
+
+  /**
+   * Authenticated fetch. Returns the parsed JSON body on success and throws an
+   * Error with a user-safe message on network/HTTP errors. A 401 clears the
+   * session (expired or revoked token).
+   */
+  const apiFetch = useCallback(
+    async (url, opts = {}) => {
+      const currentToken = extractTokenFromSession();
+      if (!currentToken) {
+        clearSession();
+        throw new Error("You are not logged in.");
+      }
+      const headers = {
+        ...(opts.headers || {}),
+        Authorization: `Bearer ${currentToken}`,
+      };
+      const hasBody = opts.body !== undefined && opts.body !== null;
+      if (
+        hasBody &&
+        headers["Content-Type"] === undefined &&
+        !(opts.body instanceof FormData)
+      ) {
+        headers["Content-Type"] = "application/json";
+      }
+      let res;
+      try {
+        res = await fetch(url, { ...opts, headers });
+      } catch {
+        throw new Error(
+          "Network error. Please check your connection and try again."
+        );
+      }
+      const data = await parseJson(res);
+      if (res.status === 401) {
+        clearSession();
+        throw new Error(data?.message || "Your session has expired. Please log in again.");
+      }
+      if (!res.ok) {
+        throw new Error(data?.message || `Request failed (${res.status})`);
+      }
+      return data;
+    },
+    [clearSession]
   );
 
   const logout = useCallback(async () => {
-    if (user != null) {
-      await apiFetch(`${API_LOGOUT}`, { method: "POST" });
-      deleteSessionInfos();
+    try {
+      await apiFetch(API_LOGOUT, { method: "POST" });
+    } catch {
+      // The token may already be invalid; clearing the local session is enough.
     }
-  }, [user, deleteSessionInfos, apiFetch]);
-
-  useEffect(() => {
-    if (user == null) {
-      logout();
-    }
-  }, [user, logout]);
+    clearSession();
+  }, [apiFetch, clearSession]);
 
   return (
-    <AuthContext.Provider value={{ token, user, login, logout, apiFetch }}>
+    <AuthContext.Provider
+      value={{ token, user, login, logout, apiFetch, clearSession }}
+    >
       {children}
     </AuthContext.Provider>
   );
 };
 
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used inside an AuthProvider");
+  }
+  return context;
+};

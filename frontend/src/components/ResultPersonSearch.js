@@ -2,7 +2,7 @@ export function ResultPersonSearch({
   user,
   isFriend = false,
   sentRequest = null,
-  recivedRequest = null,
+  receivedRequest = null,
   acceptRequest = null,
   rejectRequest = null,
   cancelRequest = null,
@@ -17,24 +17,32 @@ export function ResultPersonSearch({
       return (
         <span>
           Already requested
-          <button onClick={() => cancelRequest(sentRequest)}>
+          <button type="button" onClick={() => cancelRequest(sentRequest)}>
             Cancel request
           </button>
         </span>
       );
     }
 
-    if (recivedRequest != null) {
+    if (receivedRequest != null) {
       return (
         <span>
           This user sent you a friend request
-          <button onClick={() => acceptRequest(recivedRequest)}>Accept</button>
-          <button onClick={() => rejectRequest(recivedRequest)}>Reject</button>
+          <button type="button" onClick={() => acceptRequest(receivedRequest)}>
+            Accept
+          </button>
+          <button type="button" onClick={() => rejectRequest(receivedRequest)}>
+            Reject
+          </button>
         </span>
       );
     }
 
-    return <button onClick={() => addFriend(user)}>Add as a friend</button>;
+    return (
+      <button type="button" onClick={() => addFriend(user)}>
+        Add as a friend
+      </button>
+    );
   };
 
   return (

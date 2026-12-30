@@ -1,27 +1,45 @@
-import { LOCAL_STORAGE_NAME } from "./constants";
+import { BACKEND_URI, LOCAL_STORAGE_NAME } from "./constants";
 
-export const sleep = (ms) => {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+const readSession = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_NAME);
+    const data = raw ? JSON.parse(raw) : null;
+    return data && typeof data === "object" ? data : null;
+  } catch {
+    return null;
+  }
 };
 
 export const extractUserFromSession = () => {
-  const data = JSON.parse(localStorage.getItem(LOCAL_STORAGE_NAME));
-  if (data?.id != null && data?.username != null)
+  const data = readSession();
+  if (data?.id != null && data?.username != null) {
     return { id: data.id, username: data.username };
+  }
   return null;
 };
 
 export const extractTokenFromSession = () => {
-  const data = JSON.parse(localStorage.getItem(LOCAL_STORAGE_NAME));
-  if (data?.token == null) return "";
+  const data = readSession();
+  if (typeof data?.token !== "string" || data.token === "") return "";
   return data.token;
 };
 
 export const isPasswordAcceptable = (password) => {
-  if (password.length < 8) {
+  if (typeof password !== "string" || password.length < 8) {
     return false;
   }
   const hasLetter = /[a-zA-Z]/.test(password);
   const hasDigit = /\d/.test(password);
   return hasLetter && hasDigit;
+};
+
+/**
+ * Backend returns server-relative asset paths (e.g. "/uploads/x.png?token=...").
+ * Resolve them against the backend origin so they work when the frontend is
+ * served from a different origin.
+ */
+export const resolveMediaUrl = (url) => {
+  if (!url) return null;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  return `${BACKEND_URI}${url.startsWith("/") ? "" : "/"}${url}`;
 };
