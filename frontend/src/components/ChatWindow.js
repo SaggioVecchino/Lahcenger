@@ -245,7 +245,11 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
             {friend_recipient.username} {heIsWriting ? "is writing..." : null}
           </div>
           <div>
-            <button type="button" onClick={() => closeChat(friend_recipient)}>
+            <button
+              type="button"
+              className="btn btn-light btn-sm"
+              onClick={() => closeChat(friend_recipient)}
+            >
               Close this chat
             </button>
           </div>
@@ -283,7 +287,11 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
             {attachment && (
               <div className="attachment-preview">
                 <img src={attachment.dataUrl} alt="Attachment preview" />
-                <button type="button" onClick={removeAttachment}>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={removeAttachment}
+                >
                   Remove image
                 </button>
               </div>

@@ -9,36 +9,42 @@ export default function Requests({
   return (
     <>
       {sentRequests.length > 0 && (
-        <div>
+        <section className="requests-section">
           <h3>Sent requests:</h3>
-          <ul>
+          <ul className="requests-list">
             {sentRequests.map((r) => (
               <li key={r.request_id}>
-                {r.to_username}
-                <button type="button" onClick={() => cancelRequest(r)}>
+                <span className="request-name">{r.to_username}</span>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => cancelRequest(r)}
+                >
                   Cancel request
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
       {incomingRequests.length > 0 && (
-        <div>
+        <section className="requests-section">
           <h3>Incoming requests:</h3>
-          <ul>
+          <ul className="requests-list">
             {incomingRequests.map((r) => (
               <li key={r.request_id}>
-                {r.from_username}
+                <span className="request-name">{r.from_username}</span>
                 <button
                   type="button"
+                  className="btn btn-success btn-sm"
                   onClick={() => respondRequest(r, ACCEPT_REQUEST)}
                 >
                   Accept
                 </button>
                 <button
                   type="button"
+                  className="btn btn-danger btn-sm"
                   onClick={() => respondRequest(r, REJECT_REQUEST)}
                 >
                   Reject
@@ -46,7 +52,7 @@ export default function Requests({
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
     </>
   );

@@ -115,20 +115,29 @@ export default function FriendSearch({
               </div>
             )}
             {!loading && error === null && results !== null && (
-              <>
-                <button type="button" onClick={clearSearchResults}>
-                  Clear results
-                </button>
+              <div className="search-results-content">
+                <div className="search-results-toolbar">
+                  <span className="search-results-title">Search results</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={clearSearchResults}
+                  >
+                    Clear results
+                  </button>
+                </div>
                 {results.length === 0 ? (
-                  <div>No results found</div>
+                  <div className="search-results-empty">
+                    No results found
+                  </div>
                 ) : (
                   results.map((other_user) => (
-                    <div key={other_user.id} style={{ padding: 2 }}>
+                    <div key={other_user.id} className="search-result-item">
                       {helperRender(other_user)}
                     </div>
                   ))
                 )}
-              </>
+              </div>
             )}
           </div>
         )}

@@ -10,45 +10,63 @@ export function ResultPersonSearch({
 }) {
   const helper = () => {
     if (isFriend) {
-      return <span>(Already friend)</span>;
+      return <span className="search-result-note">✓ Already friend</span>;
     }
 
     if (sentRequest != null) {
       return (
-        <span>
-          Already requested
-          <button type="button" onClick={() => cancelRequest(sentRequest)}>
+        <>
+          <span className="search-result-note">Already requested</span>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => cancelRequest(sentRequest)}
+          >
             Cancel request
           </button>
-        </span>
+        </>
       );
     }
 
     if (receivedRequest != null) {
       return (
-        <span>
-          This user sent you a friend request
-          <button type="button" onClick={() => acceptRequest(receivedRequest)}>
+        <>
+          <span className="search-result-note">
+            This user sent you a friend request
+          </span>
+          <button
+            type="button"
+            className="btn btn-success btn-sm"
+            onClick={() => acceptRequest(receivedRequest)}
+          >
             Accept
           </button>
-          <button type="button" onClick={() => rejectRequest(receivedRequest)}>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => rejectRequest(receivedRequest)}
+          >
             Reject
           </button>
-        </span>
+        </>
       );
     }
 
     return (
-      <button type="button" onClick={() => addFriend(user)}>
+      <button
+        type="button"
+        className="btn btn-primary btn-sm"
+        onClick={() => addFriend(user)}
+      >
         Add as a friend
       </button>
     );
   };
 
   return (
-    <span>
-      <span>{user.username}</span>
-      <span>{helper()}</span>
-    </span>
+    <div className="search-result-row">
+      <span className="search-result-username">{user.username}</span>
+      <span className="search-result-action">{helper()}</span>
+    </div>
   );
 }

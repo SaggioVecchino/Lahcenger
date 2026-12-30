@@ -315,6 +315,7 @@ export default function Dashboard() {
               {loadError}{" "}
               <button
                 type="button"
+                className="btn btn-secondary btn-sm"
                 onClick={() => setReloadKey((key) => key + 1)}
               >
                 Retry
@@ -324,7 +325,11 @@ export default function Dashboard() {
           {actionError && (
             <div>
               {actionError}{" "}
-              <button type="button" onClick={() => setActionError(null)}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setActionError(null)}
+              >
                 Dismiss
               </button>
             </div>
@@ -336,7 +341,11 @@ export default function Dashboard() {
                 ? ` (attempt ${reconnectAttempt})`
                 : ""}{" "}
               {connectionStatus === "reconnecting" && (
-                <button type="button" onClick={retryConnection}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={retryConnection}
+                >
                   Retry now
                 </button>
               )}
