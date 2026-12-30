@@ -3,6 +3,7 @@ from flask import Blueprint, g, jsonify, request
 from extensions import db
 from models import User
 from presence import disconnect_token
+from push import forget_login
 from security import (
     authenticate_credentials,
     generate_token,
@@ -76,6 +77,7 @@ def login():
 @token_required
 def logout():
     revoke_token_jti(g.token_jti)
+    forget_login(g.token_jti)
     disconnect_token(g.token_jti)
     return jsonify({"message": "logged out"}), 200
 

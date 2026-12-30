@@ -33,10 +33,16 @@ def create_app(test_config=None):
     from routes.auth import auth_bp
     from routes.friends import friends_bp
     from routes.messages import messages_bp
+    from routes.push import push_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(friends_bp)
     app.register_blueprint(messages_bp)
+    app.register_blueprint(push_bp)
+
+    from push import init_push
+
+    init_push(app)
 
     import sockets
 

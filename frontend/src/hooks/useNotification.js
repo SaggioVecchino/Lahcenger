@@ -16,6 +16,8 @@ export default function useNotification() {
   }, []);
 
   const checkConditionAndNotify = useCallback(async () => {
+    // The Android app shows its own notification, with its own sound.
+    if (window.LahcengerApp) return;
     const isActivelyViewing =
       document.visibilityState === "visible" && document.hasFocus();
     if (isActivelyViewing) return;

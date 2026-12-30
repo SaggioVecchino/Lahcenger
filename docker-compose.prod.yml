@@ -8,6 +8,7 @@ services:
     environment:
       SECRET_KEY: "${SECRET_KEY:?SECRET_KEY is required - set it in .env (see .example.env)}"
       CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      FIREBASE_KEY_BASE64: "${FIREBASE_KEY_BASE64:-}"
       DB_PATH: /data/app.db
       UPLOAD_FOLDER: /data/uploads
     ports:

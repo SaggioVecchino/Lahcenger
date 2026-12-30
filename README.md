@@ -47,6 +47,7 @@ messaging_app/
 │   ├── security.py       # bcrypt, JWT, auth decorators, signed upload URLs
 │   ├── utils.py          # validation, image inspection, rate limiter
 │   ├── sockets.py        # Socket.IO event handlers
+│   ├── push.py           # Android notifications through Firebase
 │   ├── presence.py       # online/offline tracking for friends
 │   ├── routes/           # auth.py, friends.py, messages.py blueprints
 │   ├── tests/            # pytest suite
@@ -99,6 +100,7 @@ The backend automatically loads the project-root `.env` on startup (existing env
 | `JWT_EXP_DELTA_SECONDS` | Token lifetime (optional, default 7 days) |
 | `UPLOAD_URL_MAX_AGE` | Lifetime of signed image URLs in seconds (optional, default 24 h) |
 | `MAX_IMAGE_BYTES` | Max decoded image size (optional, default 5 MB) |
+| `FIREBASE_KEY_BASE64` | 🔒 Firebase key for Android notifications (optional, see `mobile/README.md`) |
 | `MAX_MESSAGE_LENGTH` | Max message length (optional, default 5000) |
 
 ### 2️⃣ Run with Docker 🐳 (easiest)
@@ -214,6 +216,12 @@ All 🔒 endpoints expect `Authorization: Bearer <token>` and return JSON.
 | `GET` | `/messages/history/<user_id>?limit=200&before=<ISO>` | Conversation history (friends only, max 500 per page, newest-first window returned oldest→newest) |
 | `GET` | `/messages/missed?since=<ISO>` | Incoming messages created after `since` (used to catch up after reconnects) |
 | `GET` | `/uploads/<filename>?token=<signed>` | Fetch a shared image (short-lived signed URL, no header needed) |
+
+### 🔔 Push 🔒
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/push/register` | Notify this phone of new messages until logout — `{ registration_id }` (used by the Android app) |
 
 Errors use appropriate status codes: `400` validation, `401` auth, `403` not friends, `404` missing, `409` conflict, `429` rate limited.
 

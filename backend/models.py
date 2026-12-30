@@ -25,6 +25,18 @@ class RevokedToken(db.Model):
     revoked_at = db.Column(db.DateTime, default=now_utc, index=True)
 
 
+class PushDevice(db.Model):
+    """A phone to notify, linked to the login (jti) it is used with."""
+
+    id = db.Column(db.String(36), primary_key=True, default=new_id)
+    registration_id = db.Column(db.String(512), unique=True, nullable=False)
+    user_id = db.Column(
+        db.String, db.ForeignKey("user.id"), nullable=False, index=True
+    )
+    jti = db.Column(db.String(64), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=now_utc)
+
+
 class FriendRequest(db.Model):
     __table_args__ = (
         db.Index(

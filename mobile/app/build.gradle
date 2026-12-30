@@ -2,6 +2,12 @@ plugins {
     id "com.android.application"
 }
 
+// Push notifications are included once the Firebase file is added (see README).
+def pushEnabled = file("google-services.json").exists()
+if (pushEnabled) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 def appUrl = (System.getenv("APP_URL") ?: "").trim()
 if (!(appUrl ==~ /https?:\/\/[A-Za-z0-9.\-]+(:\d+)?(\/[^\s"\\]*)?/)) {
     throw new GradleException("Set APP_URL to your website's address, such as https://chat.example.com")
@@ -15,9 +21,10 @@ android {
         applicationId "com.lahcenger.app"
         minSdk 24
         targetSdk 35
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         buildConfigField "String", "APP_URL", "\"${appUrl}\""
+        buildConfigField "boolean", "PUSH_ENABLED", pushEnabled.toString()
         // Android blocks unencrypted http:// unless the app asks for it.
         manifestPlaceholders = [allowHttp: appUrl.startsWith("http://").toString()]
     }
@@ -38,6 +45,9 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
         }
     }
 
@@ -49,4 +59,8 @@ android {
     lint {
         checkReleaseBuilds false
     }
+}
+
+dependencies {
+    implementation "com.google.firebase:firebase-messaging:26.0.3"
 }

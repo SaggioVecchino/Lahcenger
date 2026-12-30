@@ -4,6 +4,7 @@ from flask_socketio import ConnectionRefusedError, emit, join_room
 from extensions import db
 from models import Friendship, Message, now_utc
 from presence import user_connected, user_disconnected
+from push import notify_new_message
 from security import (
     TokenError,
     resolve_token,
@@ -130,6 +131,7 @@ def on_send_message(data):
     payload["sender_username"] = user.username
     emit("new_message", payload, to=user_room(recipient_id))
     emit("new_message", payload, to=user_room(user.id))
+    notify_new_message(current_app, message, user.username)
 
 
 @socket_authenticated

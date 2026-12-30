@@ -111,6 +111,8 @@ def build_config(overrides=None):
         "MAX_IMAGE_BYTES": max_image_bytes,
         "MAX_MESSAGE_LENGTH": int(os.environ.get("MAX_MESSAGE_LENGTH", 5000)),
         "SOCKET_MAX_BUFFER_BYTES": max_image_bytes * 2,
+        # Firebase service account key (the JSON file, base64-encoded).
+        "FIREBASE_KEY_BASE64": os.environ.get("FIREBASE_KEY_BASE64", "").strip(),
         "RATE_LIMIT_ENABLED": rate_limits_env and not testing,
         "AUTO_CREATE_TABLES": True,
         "TESTING": testing,

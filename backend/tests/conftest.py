@@ -14,6 +14,7 @@ os.environ["SECRET_KEY"] = "test-secret-key-for-pytest-0123456789"
 os.environ["DB_PATH"] = os.path.join(_TMP_DIR, "test.db")
 os.environ["UPLOAD_FOLDER"] = os.path.join(_TMP_DIR, "uploads")
 os.environ["RATE_LIMIT_ENABLED"] = "0"
+os.environ["FIREBASE_KEY_BASE64"] = ""  # Never notify real phones.
 os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 
 import pytest  # noqa: E402

@@ -37,3 +37,6 @@ __pycache__/
 
 #env
 .env
+
+# Firebase service account key (private)
+*firebase-adminsdk*.json

@@ -37,4 +37,5 @@ export const API_FRIENDS_CANCEL_REQUEST = `${BACKEND_URI}/friends/cancel_request
 export const API_FRIENDS_RESPOND = `${BACKEND_URI}/friends/respond`;
 export const API_MESSAGES_HISTORY = `${BACKEND_URI}/messages/history`;
 export const API_MESSAGES_MISSED = `${BACKEND_URI}/messages/missed`;
+export const API_PUSH_REGISTER = `${BACKEND_URI}/push/register`;
 export const API_USERS_SEARCH = `${BACKEND_URI}/users/search?`;

@@ -2,5 +2,7 @@
 /.gradle/
 /app/build/
 /local.properties
+# From your own Firebase project.
+/app/google-services.json
 # Signing key: back it up, and never commit it.
 /signing/

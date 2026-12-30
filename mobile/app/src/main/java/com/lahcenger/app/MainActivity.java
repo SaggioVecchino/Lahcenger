@@ -1,9 +1,12 @@
 package com.lahcenger.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -12,6 +15,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -26,12 +30,20 @@ import android.widget.TextView;
 
 /** Shows the Lahcenger website full screen. */
 public class MainActivity extends Activity {
+    static final String EXTRA_CHAT = "chat";
     private static final int PICK_IMAGE = 1;
+    private static final int ASK_NOTIFICATIONS = 2;
+
+    /** The activity while it exists, for PushService. */
+    static volatile MainActivity current;
+    /** Whether the user is looking at the app right now. */
+    static volatile boolean visible;
 
     private WebView webView;
     private View errorView;
     private boolean loadFailed;
     private ValueCallback<Uri[]> pendingFile;
+    private String chatToOpen = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,6 +57,8 @@ public class MainActivity extends Activity {
         keepClearOfSystemBars(root);
         setContentView(root);
 
+        current = this;
+        readChatToOpen(getIntent());
         webView.loadUrl(BuildConfig.APP_URL);
     }
 
@@ -59,6 +73,9 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         view.setWebViewClient(new PageClient());
         view.setWebChromeClient(new FilePickerClient());
+        if (BuildConfig.PUSH_ENABLED) {
+            view.addJavascriptInterface(new PageBridge(), "LahcengerApp");
+        }
         return view;
     }
 
@@ -98,6 +115,43 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        readChatToOpen(intent);
+        tellPage();
+    }
+
+    private void readChatToOpen(Intent intent) {
+        String chat = intent.getStringExtra(EXTRA_CHAT);
+        if (chat == null) return;
+        synchronized (this) {
+            chatToOpen = chat;
+        }
+    }
+
+    /** Makes the page read PageBridge again; see useAndroidApp.js. */
+    void tellPage() {
+        runOnUiThread(() -> {
+            if (current != this) return;
+            webView.evaluateJavascript(
+                    "window.dispatchEvent(new Event('lahcenger-app'))", null);
+        });
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        getSystemService(NotificationManager.class).cancelAll();
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        super.onStop();
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView.canGoBack()) {
             webView.goBack();
@@ -116,8 +170,37 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) current = null;
         webView.destroy();
         super.onDestroy();
+    }
+
+    /** What the website can call, as window.LahcengerApp. */
+    private class PageBridge {
+        /** Called once the user is logged in. Empty until Firebase answers. */
+        @JavascriptInterface
+        public String getRegistrationId() {
+            runOnUiThread(MainActivity.this::askToShowNotifications);
+            return PushService.getRegistrationId(MainActivity.this);
+        }
+
+        /** The friend whose notification was tapped, given only once. */
+        @JavascriptInterface
+        public String takeChatToOpen() {
+            synchronized (MainActivity.this) {
+                String chat = chatToOpen;
+                chatToOpen = "";
+                return chat;
+            }
+        }
+    }
+
+    private void askToShowNotifications() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        String permission = Manifest.permission.POST_NOTIFICATIONS;
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {permission}, ASK_NOTIFICATIONS);
+        }
     }
 
     private class PageClient extends WebViewClient {

@@ -15,6 +15,7 @@ import Requests from "../components/Requests";
 import Chats from "../components/Chats";
 import "../styles/dashboard.css";
 import { useSocket } from "../contexts/SocketContext";
+import useAndroidApp from "../hooks/useAndroidApp";
 
 const mapIncomingRequest = (e) => ({
   request_id: e.request_id,
@@ -111,6 +112,8 @@ export default function Dashboard() {
   const closeFriendChat = useCallback((friend) => {
     setSelectedFriends((prev) => prev.filter((e) => e.id !== friend.id));
   }, []);
+
+  useAndroidApp({ userId, apiFetch, friends, openFriendChat });
 
   const addFriend = useCallback(
     async (otherUser) => {
