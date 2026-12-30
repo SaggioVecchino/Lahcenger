@@ -4,8 +4,9 @@ from sqlalchemy.exc import IntegrityError
 
 from extensions import db, socketio
 from models import FriendRequest, Friendship, User
+from search import rank_user_matches
 from security import token_required
-from utils import escape_like, rate_limit, user_room
+from utils import rate_limit, user_room
 
 friends_bp = Blueprint("friends", __name__)
 
@@ -21,19 +22,17 @@ def _json_body():
 def search_users():
     user = g.current_user
     q = (request.args.get("q") or "").strip()
-    if q == "":
+    if q == "" or len(q) > 64:
         return jsonify([]), 200
-    pattern = f"%{escape_like(q)}%"
-    users = (
-        User.query.filter(
-            User.id != user.id,
-            User.username.ilike(pattern, escape="\\"),
-        )
-        .order_by(User.username.asc())
-        .limit(50)
+    candidates = (
+        db.session.query(User.id, User.username)
+        .filter(User.id != user.id)
         .all()
     )
-    return jsonify([{"id": u.id, "username": u.username} for u in users])
+    matches = rank_user_matches(candidates, q, limit=50)
+    return jsonify(
+        [{"id": user_id, "username": username} for user_id, username in matches]
+    )
 
 
 @friends_bp.route("/friends/send_request", methods=["POST"])

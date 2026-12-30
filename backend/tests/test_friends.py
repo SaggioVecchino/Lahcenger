@@ -29,6 +29,67 @@ def test_search_requires_auth(client):
     assert client.get("/users/search?q=bo").status_code == 401
 
 
+def test_search_tolerates_typos_and_transpositions(client, user_factory):
+    alice = user_factory("alice")
+    user_factory("lahcen")
+
+    for query in ("ahcen", "lahecn", "LAHECN"):
+        res = client.get(
+            "/users/search",
+            query_string={"q": query},
+            headers=alice["headers"],
+        )
+        assert res.status_code == 200
+        assert [u["username"] for u in res.get_json()] == ["lahcen"]
+
+
+def test_search_only_does_typo_matching_for_longer_queries(
+    client, user_factory
+):
+    alice = user_factory("alice")
+    user_factory("bob")
+
+    res = client.get(
+        "/users/search",
+        query_string={"q": "bx"},
+        headers=alice["headers"],
+    )
+    assert res.get_json() == []
+
+
+def test_search_ranks_exact_prefix_substring_then_fuzzy(
+    client, user_factory
+):
+    alice = user_factory("alice")
+    for username in ("mylahcen", "lahecn", "lahcen2", "lahcen"):
+        user_factory(username)
+
+    res = client.get(
+        "/users/search",
+        query_string={"q": "lahcen"},
+        headers=alice["headers"],
+    )
+    assert [u["username"] for u in res.get_json()] == [
+        "lahcen",
+        "lahcen2",
+        "mylahcen",
+        "lahecn",
+    ]
+
+
+def test_search_orders_fuzzy_matches_by_edit_distance(client, user_factory):
+    alice = user_factory("alice")
+    user_factory("lahn")
+    user_factory("lahcen")
+
+    res = client.get(
+        "/users/search",
+        query_string={"q": "lahecn"},
+        headers=alice["headers"],
+    )
+    assert [u["username"] for u in res.get_json()] == ["lahcen", "lahn"]
+
+
 def test_send_request_to_unknown_user_returns_404(client, user_factory):
     alice = user_factory("alice")
     res = client.post(

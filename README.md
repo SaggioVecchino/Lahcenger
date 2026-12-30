@@ -7,7 +7,7 @@ A real-time, full-stack chat app — React on the front, Flask + Socket.IO on th
 ## 🚀 Features
 
 - 🔐 **JWT auth** — signup, login, logout with token revocation (by `jti`)
-- 👥 **Friend system** — search users, send / accept / reject / cancel requests
+- 👥 **Friend system** — typo-tolerant, relevance-ranked user search, plus send / accept / reject / cancel requests
 - ⚡ **Real-time messaging** — powered by Socket.IO, no refresh needed
 - ✅ **Message status** — `sent` → `received` → `read` on every message
 - ✍️ **Typing indicators** — see when your friend is writing
