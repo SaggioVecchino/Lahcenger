@@ -228,8 +228,11 @@ h3 {
 }
 
 .conversation-content {
-  min-height: 100%;
   box-sizing: border-box;
+}
+
+.conversation-scroll-spacer {
+  height: 0;
 }
 
 /* Full-screen photo lightbox */

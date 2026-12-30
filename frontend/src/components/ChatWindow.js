@@ -34,6 +34,13 @@ const mergeMessages = (history, existing) => {
   });
 };
 
+// Image messages can be taller than the conversation viewport. Align them to
+// their top (caption first, then image) instead of showing only their bottom.
+const getLatestMessageScrollTarget = (message) =>
+  message?.image_url
+    ? { type: "image", messageId: message.id }
+    : { type: "bottom" };
+
 export default function ChatWindow({ friend_recipient, closeChat }) {
   const { apiFetch, user } = useAuth();
   const { socket, serverTime } = useSocket();
@@ -46,6 +53,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
   const messageInput = useRef(null);
   const conversation = useRef(null);
   const conversationContent = useRef(null);
+  const scrollSpacer = useRef(null);
   const fileInput = useRef(null);
   const { heIsWriting } = useCurrentlyWriting(
     messageInput,
@@ -56,36 +64,78 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
 
   // Scroll anchoring. `scrollTargetRef` stays active until the user scrolls
   // away (or a newer message switches it to the bottom), so late-loading images
-  // can grow without moving the first unread message (or the bottom edge).
+  // can grow without moving the first unread/image message (or the bottom edge).
   const scrollTargetRef = useRef(null);
   const expectedScrollTopRef = useRef(null);
   const initialScrollPendingRef = useRef(true);
 
   const applyScrollTarget = useCallback(() => {
     const container = conversation.current;
+    const content = conversationContent.current;
     const target = scrollTargetRef.current;
     if (!container || !target) return;
+    const spacer = scrollSpacer.current;
 
-    if (target.type === "unread") {
+    if (target.messageId) {
       const messageElement = container.querySelector(
         `[data-message-id="${target.messageId}"]`
       );
       if (messageElement) {
         const containerRect = container.getBoundingClientRect();
         const messageRect = messageElement.getBoundingClientRect();
-        const paddingTop =
-          parseFloat(window.getComputedStyle(container).paddingTop) || 0;
-        container.scrollTop +=
-          messageRect.top -
-          containerRect.top -
-          container.clientTop -
-          paddingTop;
+        const containerStyles = window.getComputedStyle(container);
+        const paddingTop = parseFloat(containerStyles.paddingTop) || 0;
+        const paddingBottom = parseFloat(containerStyles.paddingBottom) || 0;
+        const desiredScrollTop = Math.max(
+          0,
+          container.scrollTop +
+            messageRect.top -
+            containerRect.top -
+            container.clientTop -
+            paddingTop
+        );
+        const isImageMessage =
+          target.type === "image" ||
+          Boolean(messageElement.querySelector(".chat-image"));
+
+        // To place the top of an image message at the top of the viewport,
+        // there must be enough scrollable content below it. Add a temporary
+        // bottom spacer when the image (plus following messages) is shorter
+        // than the conversation viewport; otherwise the browser clamps
+        // scrollTop and only shows the message's bottom. Measure the content
+        // itself (not container.scrollHeight, which is clamped to at least
+        // clientHeight) so this also works for short conversations.
+        let requiredSpacer = 0;
+        if (isImageMessage && spacer && content) {
+          const currentSpacer = parseFloat(spacer.style.height) || 0;
+          const baseScrollHeight =
+            Math.max(0, content.scrollHeight - currentSpacer) +
+            paddingTop +
+            paddingBottom;
+          requiredSpacer = Math.max(
+            0,
+            Math.ceil(
+              desiredScrollTop + container.clientHeight - baseScrollHeight
+            )
+          );
+        }
+        if (spacer) {
+          const nextHeight = `${requiredSpacer}px`;
+          if (spacer.style.height !== nextHeight) {
+            spacer.style.height = nextHeight;
+          }
+        }
+        container.scrollTop = desiredScrollTop;
         expectedScrollTopRef.current = container.scrollTop;
         return;
       }
     }
 
-    // All-read conversations and newly arrived messages pin to the bottom.
+    // Text-only all-read conversations and newly arrived text messages pin to
+    // the bottom.
+    if (spacer && spacer.style.height !== "0px") {
+      spacer.style.height = "0px";
+    }
     container.scrollTop = container.scrollHeight;
     expectedScrollTopRef.current = container.scrollTop;
   }, []);
@@ -158,7 +208,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
       ) {
         return;
       }
-      scrollTargetRef.current = { type: "bottom" };
+      scrollTargetRef.current = getLatestMessageScrollTarget(payload);
       setMessages((prev) =>
         prev.some((m) => m.id === payload.id) ? prev : [...prev, payload]
       );
@@ -232,9 +282,11 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
       );
       scrollTargetRef.current = firstUnreadId
         ? { type: "unread", messageId: firstUnreadId }
-        : { type: "bottom" };
+        : getLatestMessageScrollTarget(messages[messages.length - 1]);
     } else if (heIsWriting) {
-      scrollTargetRef.current = { type: "bottom" };
+      scrollTargetRef.current = getLatestMessageScrollTarget(
+        messages[messages.length - 1]
+      );
     }
     if (scrollTargetRef.current) applyScrollTarget();
   }, [
@@ -254,13 +306,25 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     const content = conversationContent.current;
     if (!container || !content) return undefined;
 
+    // ResizeObserver callbacks must not resize the observed element
+    // synchronously, or browsers report "ResizeObserver loop completed with
+    // undelivered notifications". Our scroll spacer changes the content height
+    // on purpose, so defer re-alignment to the next animation frame.
+    let frameId = null;
+    const scheduleReapply = () => {
+      if (frameId !== null) return;
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null;
+        if (scrollTargetRef.current) applyScrollTarget();
+      });
+    };
     const reapplyTarget = () => {
       if (scrollTargetRef.current) applyScrollTarget();
     };
 
     let observer = null;
     if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(reapplyTarget);
+      observer = new ResizeObserver(scheduleReapply);
       observer.observe(content);
     }
     const onImageLoad = (event) => {
@@ -269,6 +333,7 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
     container.addEventListener("load", onImageLoad, true);
 
     return () => {
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
       if (observer) observer.disconnect();
       container.removeEventListener("load", onImageLoad, true);
     };
@@ -400,6 +465,11 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
                 </div>
               </div>
             )}
+            <div
+              className="conversation-scroll-spacer"
+              ref={scrollSpacer}
+              aria-hidden="true"
+            />
           </div>
         </div>
         {error && (
