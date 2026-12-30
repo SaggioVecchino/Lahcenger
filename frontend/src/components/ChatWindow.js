@@ -28,7 +28,7 @@ const mergeMessages = (history, existing) => {
 
 export default function ChatWindow({ friend_recipient, closeChat }) {
   const { apiFetch, user } = useAuth();
-  const { socket } = useSocket();
+  const { socket, serverTime } = useSocket();
   const [msgContent, setMsgContent] = useState("");
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +72,29 @@ export default function ChatWindow({ friend_recipient, closeChat }) {
       ignore = true;
     };
   }, [apiFetch, friend_recipient.id]);
+
+  // After a reconnect, merge any messages that were sent while offline.
+  const lastServerTimeRef = useRef(null);
+  useEffect(() => {
+    if (!serverTime) return undefined;
+    const isFirst = lastServerTimeRef.current === null;
+    lastServerTimeRef.current = serverTime;
+    if (isFirst) return undefined;
+    let ignore = false;
+    apiFetch(`${API_MESSAGES_HISTORY}/${friend_recipient.id}`)
+      .then((msgs) => {
+        if (ignore) return;
+        setMessages((prev) =>
+          mergeMessages(Array.isArray(msgs) ? msgs : [], prev)
+        );
+      })
+      .catch(() => {
+        // Silent: initial load and live socket events still work.
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [serverTime, apiFetch, friend_recipient.id]);
 
   // Incoming and outgoing messages for this conversation.
   useEffect(() => {

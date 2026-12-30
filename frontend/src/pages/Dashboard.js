@@ -33,7 +33,13 @@ const addFriendOnce = (prev, friend) =>
 
 export default function Dashboard() {
   const { user, logout, apiFetch } = useAuth();
-  const { socket, socketError } = useSocket();
+  const {
+    socket,
+    socketError,
+    connectionStatus,
+    reconnectAttempt,
+    retryConnection,
+  } = useSocket();
   const userId = user?.id;
   const [friends, setFriends] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -299,7 +305,10 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {(loadError || actionError || socketError) && (
+      {(loadError ||
+        actionError ||
+        socketError ||
+        connectionStatus === "reconnecting") && (
         <div className="error-banner" role="alert">
           {loadError && (
             <div>
@@ -320,7 +329,19 @@ export default function Dashboard() {
               </button>
             </div>
           )}
-          {socketError && <div>Realtime connection issue: {socketError}</div>}
+          {(socketError || connectionStatus === "reconnecting") && (
+            <div>
+              {socketError || "Connection lost. Reconnecting..."}
+              {connectionStatus === "reconnecting" && reconnectAttempt > 0
+                ? ` (attempt ${reconnectAttempt})`
+                : ""}{" "}
+              {connectionStatus === "reconnecting" && (
+                <button type="button" onClick={retryConnection}>
+                  Retry now
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

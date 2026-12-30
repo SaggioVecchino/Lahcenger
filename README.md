@@ -13,6 +13,7 @@ A real-time, full-stack chat app — React on the front, Flask + Socket.IO on th
 - ✍️ **Typing indicators** — see when your friend is writing
 - 🖼️ **Image sharing** — send pictures right in the chat (png / jpg / gif / webp, max 5 MB)
 - 🔔 **Live notifications** — sound alert for new messages when the tab is in the background
+- 🔁 **Auto-reconnect & catch-up** — reconnects indefinitely with backoff, retries on network/tab return, and recovers/notifies messages sent while offline
 - 📱 **Multi-device** — same account, multiple sessions, all in sync
 - 🛡️ **Hardened by default** — fail-fast secret, CORS allow-list, signed image URLs, upload validation, rate limiting
 - 🐳 **Docker-ready** — gunicorn backend + nginx frontend, built via multi-stage Dockerfiles
