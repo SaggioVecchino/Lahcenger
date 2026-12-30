@@ -18,6 +18,10 @@ export const SEARCH_DEBOUNCE_MS =
     ? parsedSearchDebounceMs
     : DEFAULT_SEARCH_DEBOUNCE_MS;
 
+// Reuse a successful search response for this long before requesting the same
+// query from the backend again.
+export const SEARCH_CACHE_TTL_MS = 10000;
+
 export const LOCAL_STORAGE_NAME = "user_infos";
 export const ACCEPT_REQUEST = "accept";
 export const REJECT_REQUEST = "reject";

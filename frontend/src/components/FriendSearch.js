@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import useClickOutside from "../hooks/useClickOutside";
 import { ResultPersonSearch } from "./ResultPersonSearch";
-import { API_USERS_SEARCH, SEARCH_DEBOUNCE_MS } from "../services/constants";
+import {
+  API_USERS_SEARCH,
+  SEARCH_CACHE_TTL_MS,
+  SEARCH_DEBOUNCE_MS,
+} from "../services/constants";
 
 export default function FriendSearch({
   alreadyRequested,
@@ -22,6 +26,8 @@ export default function FriendSearch({
   const requestIdRef = useRef(0);
   const debounceTimerRef = useRef(null);
   const abortControllerRef = useRef(null);
+  const inFlightQueryRef = useRef(null);
+  const cacheRef = useRef(new Map());
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -35,6 +41,7 @@ export default function FriendSearch({
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    inFlightQueryRef.current = null;
   }, []);
 
   const clearSearchResults = useCallback(() => {
@@ -51,9 +58,22 @@ export default function FriendSearch({
     async (rawQuery) => {
       const q = rawQuery.trim();
       if (!q) return;
+      const cacheKey = q.toLowerCase();
+      const cached = cacheRef.current.get(cacheKey);
+      if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL_MS) {
+        abortInFlight();
+        requestIdRef.current += 1;
+        setLoading(false);
+        setError(null);
+        setResults(cached.results);
+        return;
+      }
+      if (inFlightQueryRef.current === cacheKey) return;
+
       abortInFlight();
       const controller = new AbortController();
       abortControllerRef.current = controller;
+      inFlightQueryRef.current = cacheKey;
       const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
@@ -63,7 +83,15 @@ export default function FriendSearch({
           { signal: controller.signal }
         );
         if (requestId !== requestIdRef.current) return;
-        setResults(Array.isArray(res) ? res : []);
+        const normalized = Array.isArray(res) ? res : [];
+        const storedAt = Date.now();
+        for (const [key, entry] of cacheRef.current) {
+          if (storedAt - entry.at >= SEARCH_CACHE_TTL_MS) {
+            cacheRef.current.delete(key);
+          }
+        }
+        cacheRef.current.set(cacheKey, { results: normalized, at: storedAt });
+        setResults(normalized);
       } catch (err) {
         if (err?.name === "AbortError") return;
         if (requestId !== requestIdRef.current) return;
@@ -72,6 +100,9 @@ export default function FriendSearch({
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
+          if (inFlightQueryRef.current === cacheKey) {
+            inFlightQueryRef.current = null;
+          }
           if (requestId === requestIdRef.current) setLoading(false);
         }
       }
